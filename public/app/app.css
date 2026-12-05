@@ -395,6 +395,10 @@ dialog ol { padding-left: 1.2em; }
 /* --- Carte fedeltà --- */
 #carte-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
 #carte-list button { display: flex; align-items: center; gap: 10px; }
+#dlg-carte:has(#carte-stampa-bar:not([hidden])) #carte-list { max-height: 45vh; }
+#carte-stampa-bar .foto-actions { flex-wrap: wrap; }
+#carte-stampa-bar .foto-actions[hidden] { display: none; }
+#carte-stampa-bar button:disabled { opacity: .5; }
 .carta-barcode {
   display: flex;
   align-items: center;

@@ -239,24 +239,9 @@ class CarteFedelta
     formato = mappa_formato_per_barby(formato_db || identifica_formato(codice))
 
     begin
-      case formato
-      when :qrcode
-        return genera_qrcode(codice, nome, img_path)
-      when :ean13
-        # Prende le prime 12 cifre per evitare errori di checksum invalidi
-        barcode = Barby::EAN13.new(codice.to_s[0..11])
-      when :upca
-        # Se non è stato convertito, Barby UPC-A vuole 11 cifre e calcola la 12esima
-        barcode = Barby::UPCA.new(codice.to_s[0..10])
-      when :ean8
-        barcode = Barby::EAN8.new(codice)
-      when :code39
-        barcode = Barby::Code39.new(codice)
-      when :code25interleaved
-        barcode = Barby::Code25Interleaved.new(codice)
-      else
-        barcode = Barby::Code128.new(codice)
-      end
+      return genera_qrcode(codice, nome, img_path) if formato == :qrcode
+
+      barcode = crea_barcode(codice, formato)
 
       barcode_height = formato == :code39 ? 120 : 110
       png_data = barcode.to_png(height: barcode_height, margin: 10, xdim: 2)
@@ -268,6 +253,27 @@ class CarteFedelta
       png_data = barcode.to_png(height: 110, margin: 10, xdim: 2)
       File.open(img_path, "wb") { |f| f.write(png_data) }
       { success: true, img_path: img_path, formato: :code128, provider: :fallback }
+    end
+  end
+
+  # Codice a barre lineare per il formato (Symbol barby): usato da PNG e PDF,
+  # così la carta stampata codifica esattamente ciò che si vede sul telefono.
+  def self.crea_barcode(codice, formato)
+    case formato
+    when :ean13
+      # Prende le prime 12 cifre per evitare errori di checksum invalidi
+      Barby::EAN13.new(codice.to_s[0..11])
+    when :upca
+      # Se non è stato convertito, Barby UPC-A vuole 11 cifre e calcola la 12esima
+      Barby::UPCA.new(codice.to_s[0..10])
+    when :ean8
+      Barby::EAN8.new(codice)
+    when :code39
+      Barby::Code39.new(codice)
+    when :code25interleaved
+      Barby::Code25Interleaved.new(codice)
+    else
+      Barby::Code128.new(codice)
     end
   end
 

@@ -1229,19 +1229,93 @@ function cartaMarker(carta) {
   return '🔵';
 }
 
+// Selezione per la stampa: null = elenco normale, altrimenti gli id spuntati.
+let carteDaStampare = null;
+let cartePdfFile = null;
+
+function renderCarteList() {
+  const scelta = carteDaStampare;
+  $('#carte-list').innerHTML = carteDisponibili.map((c) => (
+    `<li><button data-id="${c.id}"${scelta ? ` aria-pressed="${scelta.has(c.id)}"` : ''}>
+      ${scelta ? `<span>${scelta.has(c.id) ? '☑️' : '⬜'}</span>` : ''}
+      <span>${cartaMarker(c)}</span>
+      <span class="grow">${esc(c.nome)}</span>
+    </button></li>`
+  )).join('');
+  $('#carte-stampa-bar').hidden = !scelta;
+  $('#carte-stampa').hidden = Boolean(scelta) || carteDisponibili.length === 0;
+  $('#carte-new').hidden = Boolean(scelta);
+  if (scelta) {
+    $('#carte-stampa-crea').textContent = `Crea PDF (${scelta.size})`;
+    $('#carte-stampa-crea').disabled = scelta.size === 0;
+  }
+  $('#carte-pdf-pronto').hidden = !cartePdfFile;
+}
+
+function impostaSelezioneCarte(scelta) {
+  carteDaStampare = scelta;
+  cartePdfFile = null;
+  renderCarteList();
+}
+
+$('#carte-stampa').addEventListener('click', () => impostaSelezioneCarte(new Set()));
+$('#carte-stampa-annulla').addEventListener('click', () => impostaSelezioneCarte(null));
+$('#carte-stampa-tutte').addEventListener('click', () => {
+  const tutte = carteDaStampare.size === carteDisponibili.length;
+  impostaSelezioneCarte(new Set(tutte ? [] : carteDisponibili.map((c) => c.id)));
+});
+
+$('#carte-stampa-crea').addEventListener('click', async () => {
+  const scelta = carteDaStampare;
+  const ids = carteDisponibili.filter((c) => scelta.has(c.id)).map((c) => c.id);
+  if (!ids.length) return;
+  try {
+    const url = new URL('/carte/pdf', location.origin);
+    url.searchParams.set('user_id', state.auth.userId);
+    url.searchParams.set('ids', ids.join(','));
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${state.auth.token}` }, cache: 'no-store' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `Errore ${res.status}`);
+    }
+    const blob = await res.blob();
+    // la selezione può essere cambiata o chiusa mentre il server preparava il file
+    if (carteDaStampare !== scelta) return;
+    cartePdfFile = new File([blob], 'carte-fedelta.pdf', { type: 'application/pdf' });
+    renderCarteList();
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+// Apertura e condivisione partono da un tocco dedicato: dopo l'attesa del server il browser le bloccherebbe.
+$('#carte-pdf-apri').addEventListener('click', () => {
+  window.open(URL.createObjectURL(cartePdfFile), '_blank');
+});
+
+$('#carte-pdf-invia').addEventListener('click', async () => {
+  const file = cartePdfFile;
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Carte fedeltà' }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
 async function openCarteDialog() {
-  $('#carte-list').innerHTML = '';
+  carteDisponibili = [];
+  impostaSelezioneCarte(null);
   $('#carte-empty').hidden = true;
   $('#dlg-carte').showModal();
   try {
     carteDisponibili = await api('/carte/disponibili', { query: { user_id: state.auth.userId } });
     $('#carte-empty').hidden = carteDisponibili.length > 0;
-    $('#carte-list').innerHTML = carteDisponibili.map((c) => (
-      `<li><button data-id="${c.id}">
-        <span>${cartaMarker(c)}</span>
-        <span class="grow">${esc(c.nome)}</span>
-      </button></li>`
-    )).join('');
+    renderCarteList();
   } catch (err) {
     $('#dlg-carte').close();
     handleError(err);
@@ -1295,7 +1369,13 @@ $('#carte-list').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-id]');
   if (!btn) return;
   const carta = carteDisponibili.find((c) => c.id === Number(btn.dataset.id));
-  if (carta) openCartaDialog(carta);
+  if (!carta) return;
+  if (!carteDaStampare) { openCartaDialog(carta); return; }
+  const scelta = new Set(carteDaStampare);
+  if (!scelta.delete(carta.id)) scelta.add(carta.id);
+  const scorrimento = $('#carte-list').scrollTop;
+  impostaSelezioneCarte(scelta);
+  $('#carte-list').scrollTop = scorrimento;
 });
 
 function resetCartaPreview() {

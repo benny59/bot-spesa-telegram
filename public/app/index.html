@@ -153,12 +153,25 @@
     <div class="foto-head">
       <h3>🎟️ Carte fedeltà</h3>
       <div class="foto-head-actions">
+        <button id="carte-stampa" class="icon-btn" aria-label="Stampa codici in PDF" title="Stampa codici in PDF">🖨️</button>
         <button id="carte-new" class="icon-btn" aria-label="Nuova carta" title="Nuova carta">➕</button>
         <button id="carte-close" class="icon-btn" aria-label="Chiudi">✕</button>
       </div>
     </div>
     <p id="carte-empty" class="muted center" hidden>Nessuna carta disponibile.</p>
     <ul id="carte-list" class="menu"></ul>
+    <div id="carte-stampa-bar" hidden>
+      <p class="muted">Scegli le carte da stampare, in formato custodia del telefono.</p>
+      <div class="foto-actions">
+        <button id="carte-stampa-tutte" type="button">Tutte</button>
+        <button id="carte-stampa-annulla" type="button">Annulla</button>
+        <button id="carte-stampa-crea" type="button" class="primary">Crea PDF</button>
+      </div>
+      <div id="carte-pdf-pronto" class="foto-actions" hidden>
+        <button id="carte-pdf-apri" type="button">Apri / stampa</button>
+        <button id="carte-pdf-invia" type="button">Condividi / salva</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="dlg-carta-new">

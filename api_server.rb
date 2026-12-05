@@ -19,6 +19,7 @@ require_relative 'models/recipe_importer'
 require_relative 'handlers/storico_manager'
 require_relative 'handlers/lista_pdf'
 require_relative 'handlers/lista_html'
+require_relative 'handlers/carte_pdf'
 require_relative 'models/item_action_message'
 require_relative 'models/group_manager'
 require_relative 'models/lista_modello'
@@ -1845,6 +1846,30 @@ get '/carte/disponibili' do
       formato: r['formato']||'CODE128', mia: r['is_mia'].to_i == 1, 
       condivisa: r['is_condivisa'].to_i == 1, owner_id: r['user_id'] }
   }.to_json
+end
+
+# PDF stampabile con i barcode delle carte scelte (ids=1,2,3), a misura di custodia del telefono
+get '/carte/pdf' do
+  user_id = params[:user_id].to_i
+  ids = params[:ids].to_s.split(',').map(&:to_i).uniq
+  halt 400, { error: 'parametri mancanti' }.to_json if user_id == 0 || ids.empty?
+
+  accessibili = DataManager.prendi_tutte_le_carte_accessibili(user_id).to_h { |c| [c['id'], c] }
+  halt 403, { error: 'accesso negato' }.to_json unless ids.all? { |id| accessibili.key?(id) }
+
+  carte = ids.map do |id|
+    c = accessibili[id]
+    { nome: c['nome_display'], codice: c['codice'], formato: c['formato'] }
+  end
+
+  begin
+    pdf = CartePdf.genera(carte)
+  rescue CartePdf::Errore => e
+    halt 422, { error: e.message }.to_json
+  end
+  content_type 'application/pdf'
+  headers 'Content-Disposition' => 'inline; filename="carte-fedelta.pdf"'
+  pdf
 end
 
 # Legge il barcode da un'immagine multipart; l'immagine viene eliminata dopo la scansione
