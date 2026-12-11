@@ -2,9 +2,10 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
+  <meta name="spesa-fonte" content="bot">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Spesa</title>
-  <meta name="theme-color" content="#1976D2">
+  <title>La Spesa</title>
+  <meta name="theme-color" content="#2E7D32">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -12,7 +13,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Spesa">
   <link rel="stylesheet" href="app.css">
+  <script src="fonti.js"></script>
+  <script src="barcode.js"></script>
   <script type="module" src="app.js"></script>
+  <script defer src="gestione.js"></script>
+  <script defer src="server.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -93,15 +98,16 @@
   <dialog id="dlg-login">
     <form id="login-form" method="dialog">
       <h2>Collega l'app</h2>
-      <ol>
-        <li>Su Telegram scrivi al bot <code>/collegaapp</code></li>
-        <li>Il bot ti risponde con un PIN di 6 cifre</li>
-        <li>Inseriscilo qui entro 10 minuti</li>
-      </ol>
-      <input id="login-pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-             placeholder="PIN" autocomplete="one-time-code" required>
+      <p>Scrivi il PIN di 6 cifre ricevuto dal bot (server A51) oppure incolla il link d'invito (Altervista), poi premi Collega.</p>
+      <input id="login-pin" placeholder="PIN o link d'invito" autocomplete="off" required>
       <p id="login-error" class="error" hidden></p>
       <button type="submit" class="primary wide">Collega</button>
+      <details class="login-creatore">
+        <summary class="muted">Sono il creatore</summary>
+        <input id="login-nome" placeholder="Il tuo nome" autocomplete="off">
+        <input id="login-chiave" type="password" placeholder="Chiave del creatore" autocomplete="off">
+        <button type="button" id="login-creatore" class="wide">Accedi</button>
+      </details>
     </form>
   </dialog>
 
@@ -114,6 +120,9 @@
       <button value="pdf" id="menu-pdf">📄 Lista in PDF (stampa / invia)</button>
       <button value="html">🌐 Lista in HTML (spuntabile da chiunque)</button>
       <button value="select" id="menu-select">☑️ Seleziona articoli</button>
+      <button value="server">🌐 Server (A51 / Altervista)</button>
+      <button value="gestione" id="menu-gestione" hidden>⚙️ Gestione (creatore)</button>
+      <button value="dispositivo">📱 Collega un altro mio dispositivo</button>
       <button value="logout">🚪 Scollega questo dispositivo</button>
       <button value="">Annulla</button>
     </form>
@@ -201,6 +210,7 @@
       <img id="carta-img" alt="" hidden>
     </div>
     <p id="carta-codice" class="muted center"></p>
+    <button id="carta-condividi" type="button" class="wide" hidden>👥 Condividi con i gruppi…</button>
   </dialog>
 
   <!-- Modelli di lista: CRUD completo, salvati nel DB (liste_modello) -->

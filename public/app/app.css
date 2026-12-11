@@ -1,6 +1,6 @@
 :root {
-  --primary: #1976D2;
-  --primary-dark: #1565C0;
+  --primary: #2E7D32;
+  --primary-dark: #1B5E20;
   --green: #388E3C;
   --bg: #F5F5F5;
   --card: #fff;
@@ -351,6 +351,12 @@ dialog ol { padding-left: 1.2em; }
 
 /* --- Foto articolo --- */
 #dlg-foto, #dlg-foto-sl { width: min(92vw, 480px); }
+.login-creatore { margin-top: 12px; }
+.login-creatore input, .login-creatore button { margin-top: 6px; }
+.gestione-blocco { margin: 14px 0; }
+.gestione-blocco h4 { margin: 0 0 6px; }
+.gestione-riga { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.gestione-riga .grow { flex: 1; min-width: 0; }
 .foto-head {
   display: flex;
   align-items: center;

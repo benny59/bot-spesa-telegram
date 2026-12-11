@@ -39,11 +39,13 @@ function esc(text) {
 
 let toastTimer;
 function toast(message) {
+  // il server dice perché una funzione manca: meglio di "Errore 501"
+  if (/^Errore 501$/.test(message) && window.__messaggio501) message = window.__messaggio501;
   const el = $('#toast');
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+  toastTimer = setTimeout(() => { el.hidden = true; }, message.length > 50 ? 6000 : 3000);
 }
 
 function initialsOf(name) {
@@ -129,31 +131,110 @@ function handleError(err) {
 function showLogin() {
   if ($('#dlg-login').open) return;
   $('#login-error').hidden = true;
-  $('#login-pin').value = '';
+  $('#login-pin').value = location.hash.startsWith('#invito=') ? location.href : '';
+  $('#login-pin').focus();
   $('#dlg-login').showModal();
 }
 
-$('#dlg-login').addEventListener('cancel', (e) => e.preventDefault()); // non chiudibile con Esc
+$('#dlg-login').addEventListener('cancel', (e) => { if (!Fonti.primaria()) e.preventDefault(); }); // senza alcun accesso non si chiude
+window.showLogin = showLogin;
+
+// ---- accesso: ogni server (fonte) ha il suo. PIN di 6 cifre = bot, link d'invito o chiave = Altervista ----
+async function apiLight(azione, parametri = {}, token = '') {
+  const light = Fonti.light();
+  if (!light) throw new Error('Nessun server Altervista configurato');
+  const res = await fetch(new URL('api.php', light.url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token },
+    body: JSON.stringify({ azione, ...parametri }), cache: 'no-store'
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.errore || `Errore ${res.status}`);
+  return data;
+}
+
+async function collegaLight(token) {
+  const { utente } = await apiLight('sincronizza', {}, token);
+  Fonti.imposta(Fonti.light().indice, { token, userId: utente.id, utente: utente.nome, gestore: utente.gestore });
+}
+
+async function collegaBot(pin) {
+  const bot = Fonti.bot();
+  if (!bot) throw new Error('Nessun server A51 configurato');
+  if (!bot.url && document.querySelector('meta[name=spesa-fonte]')?.content !== 'bot') throw new Error('Scrivi prima l\'indirizzo del server A51 in Altro → Server');
+  const res = await Fonti.originale(new URL('/collega', bot.url || location.origin), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+  Fonti.imposta(bot.indice, { token: data.api_token || '-', userId: data.user_id, utente: data.first_name });
+}
+
+// Dopo un accesso: la PWA considera "collegato" chi ha almeno un server, e si presenta col nome del primo.
+function applicaAccesso() {
+  const primaria = Fonti.primaria();
+  state.auth = { token: '-', userId: primaria.userId, firstName: primaria.utente || '' };
+  save('spesa.auth', state.auth);
+  history.replaceState(null, '', location.pathname);
+}
+
+async function dopoAccesso() {
+  applicaAccesso();
+  $('#dlg-login').close();
+  await start();
+}
+
+function mostraErroreLogin(err) {
+  $('#login-error').textContent = err.message;
+  $('#login-error').hidden = false;
+}
 
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const pin = $('#login-pin').value.trim();
-  const errEl = $('#login-error');
-  errEl.hidden = true;
+  $('#login-error').hidden = true;
+  const testo = $('#login-pin').value.trim();
   try {
-    const res = await api('/collega', { method: 'POST', body: { pin } });
-    state.auth = { token: res.api_token || '', userId: res.user_id, firstName: res.first_name || '' };
-    save('spesa.auth', state.auth);
-    $('#dlg-login').close();
-    await start();
+    if (/^\d{6}$/.test(testo)) {
+      await collegaBot(testo);
+    } else {
+      const codice = (testo.match(/[a-f0-9]{32}/) || [])[0];
+      if (!codice) throw new Error('Scrivi il PIN di 6 cifre (A51) o incolla il link di invito (Altervista)');
+      const info = await apiLight('invito_info', { codice });
+      let nome = '';
+      if (info.nuovo) {
+        nome = (prompt('Come ti chiami?') || '').trim();
+        if (!nome) return;
+      }
+      await collegaLight((await apiLight('invito_accetta', { codice, nome })).token);
+    }
+    await dopoAccesso();
   } catch (err) {
-    errEl.textContent = err.message;
-    errEl.hidden = false;
+    mostraErroreLogin(err);
   }
 });
 
+$('#login-creatore').addEventListener('click', async () => {
+  $('#login-error').hidden = true;
+  try {
+    await collegaLight((await apiLight('gestore', { chiave: $('#login-chiave').value, nome: $('#login-nome').value })).token);
+    await dopoAccesso();
+  } catch (err) {
+    mostraErroreLogin(err);
+  }
+});
+
+// Chi usava già una versione precedente entra senza rifare l'accesso.
+async function adottaAccessoPrecedente() {
+  const light = Fonti.light();
+  if (light?.token && !light.userId) { try { await collegaLight(light.token); } catch { Fonti.scollega(light.indice); } }
+  if (!Fonti.primaria()) return false;
+  await dopoAccesso();
+  return true;
+}
+
 function logout() {
+  Fonti.pulisci();
   localStorage.removeItem('spesa.auth');
+  localStorage.removeItem('sl.token');
   localStorage.removeItem('spesa.sel');
   state.auth = null;
   state.sel = { vista: '', gruppoId: null, topicId: 0 };
@@ -1221,7 +1302,30 @@ $('#add-scan').addEventListener('click', async () => {
 let carteDisponibili = [];
 let cartaBlobUrl = null;
 
-const fetchCartaBlobUrl = (cartaId) => fetchBlobUrl(`/carte/${cartaId}/immagine?user_id=${state.auth.userId}`);
+// Il codice a barre si disegna sul telefono (SVG), anche senza rete.
+function svgCarta(carta) {
+  const rettangoli = (riquadri) => riquadri.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join('');
+  let larghezza, altezza, percorso;
+  if (carta.formato === 'qrcode') {
+    if (!carta.matrice) return null;
+    larghezza = altezza = carta.matrice.length + 8;
+    percorso = rettangoli(carta.matrice.flatMap((riga, y) => [...riga].map((c, x) => (c === '1' ? [x + 4, y + 4, 1, 1] : null))).filter(Boolean));
+  } else {
+    const moduli = window.codifica(carta.formato, carta.codice);
+    if (!moduli) return null;
+    larghezza = moduli.length + 20;
+    altezza = 50;
+    percorso = rettangoli([...moduli.matchAll(/1+/g)].map((m) => [m.index + 10, 0, m[0].length, 50]));
+  }
+  const px = carta.formato === 'qrcode' ? 'width="480" height="480"' : 'width="640" height="300"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${px} viewBox="0 0 ${larghezza} ${altezza}" preserveAspectRatio="${carta.formato === 'qrcode' ? 'xMidYMid meet' : 'none'}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${percorso}"/></svg>`;
+}
+
+const fetchCartaBlobUrl = async (carta) => {
+  const svg = svgCarta(carta);
+  if (svg) return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  return fetchBlobUrl(`/carte/${carta.id}/immagine?user_id=${state.auth.userId}`);  // il bot disegna i QR sul server
+};
 
 function cartaMarker(carta) {
   if (carta.mia && carta.condivisa) return '🟢';
@@ -1390,10 +1494,12 @@ async function openCartaDialog(carta) {
   $('#carta-nome').textContent = carta.nome;
   $('#carta-codice').textContent = (carta.codice || '') + (carta.formato ? `\n${carta.formato}` : '');
   $('#carta-loading').hidden = false;
+  $('#carta-condividi').hidden = !carta.mia;
+  $('#carta-condividi').onclick = () => window.condividiCarta?.(carta);
   $('#dlg-carta').showModal();
   keepAwake(true);
   try {
-    const url = await fetchCartaBlobUrl(carta.id);
+    const url = await fetchCartaBlobUrl(carta);
     if (url) {
       cartaBlobUrl = url;
       $('#carta-img').src = url;
@@ -2158,6 +2264,7 @@ document.querySelectorAll('#helper .tabs button').forEach((b) => b.addEventListe
 $('#btn-menu').addEventListener('click', () => {
   $('#menu-install').hidden = !state.installPrompt && !isIos();
   $('#menu-select').hidden = Boolean(state.sel.vista) || Boolean(state.selezione); // solo articoli della stessa lista
+  $('#menu-gestione').hidden = !Fonti.light()?.gestore;
   $('#dlg-menu').showModal();
 });
 
@@ -2166,6 +2273,12 @@ $('#dlg-menu').addEventListener('close', async () => {
   $('#dlg-menu').returnValue = '';
   if (action === 'logout') {
     if (confirm('Scollegare questo dispositivo?')) logout();
+  } else if (action === 'server') {
+    window.apriServer?.();
+  } else if (action === 'gestione') {
+    window.apriGestione?.();
+  } else if (action === 'dispositivo') {
+    window.collegaDispositivo?.();
   } else if (action === 'install') {
     doInstall();
   } else if (action === 'select') {
@@ -2559,5 +2672,5 @@ if ('serviceWorker' in navigator) {
 }
 
 if (state.auth) start();
-else showLogin();
+else adottaAccessoPrecedente().then((entrato) => { if (!entrato) showLogin(); });
 maybeShowInstallBanner();
