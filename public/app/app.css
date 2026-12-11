@@ -614,3 +614,19 @@ body.selecting #add-form { display: none; }
 .promemoria-preavviso { display: flex; gap: 8px; margin-top: 4px; }
 .promemoria-preavviso input { flex: 1; min-width: 0; margin-bottom: 0 !important; }
 .edit-item-label .promemoria-preavviso select { flex: 0 0 40%; width: auto; margin-top: 0; }
+
+/* --- Telefoni: titolo del gruppo leggibile e barra di inserimento su due righe --- */
+.solo-stretto { display: none; }
+@media (max-width: 600px) {
+  .solo-stretto { display: block; }
+  #btn-modelli, #btn-refresh { display: none; }   /* restano nel menu ⋮ */
+  .topbar { gap: 0; padding-left: 4px; padding-right: 4px; }
+  .topbar .icon-btn { width: 38px; font-size: 1.2em; }
+  .topbar .title { padding-left: 4px; }
+  .addbar { flex-wrap: wrap; }
+  .addbar input { order: 1; flex: 1 1 calc(100% - 64px); }
+  .addbar button[type=submit] { order: 2; flex: 0 0 56px; padding: 0; }
+  .addbar #add-scan { order: 3; flex: 0 0 56px; padding: 0; }
+  .addbar select { order: 4; flex: 1 1 0; max-width: none; min-height: 40px; }
+  main { padding-bottom: calc(136px + var(--safe-bottom)); }
+}

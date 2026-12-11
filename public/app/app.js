@@ -2281,6 +2281,10 @@ $('#dlg-menu').addEventListener('close', async () => {
     window.collegaDispositivo?.();
   } else if (action === 'install') {
     doInstall();
+  } else if (action === 'modelli') {
+    $('#btn-modelli').click();
+  } else if (action === 'aggiorna') {
+    $('#btn-refresh').click();
   } else if (action === 'select') {
     entraSelezione();
   } else if (action === 'ricetta') {
