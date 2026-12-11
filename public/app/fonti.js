@@ -199,9 +199,10 @@
       if (/carte\/disponibili$/.test(percorso)) return rispondi(unisciCarte(parti));
       return rispondi(parti.flatMap(([d]) => d));
     }
-    // alcune scritture valgono per tutti i server: la carta nuova (la copia locale resta pronta) e la superscopetta
-    if ((metodo === 'POST' && percorso === '/carte') || (metodo === 'DELETE' && percorso === '/lista/comprati/ovunque')) {
-      const esiti = await Promise.allSettled(connesse().map(async ([, k]) => (await una(k))[0]));
+    // alcune scritture valgono per tutti i server: la carta nuova (la copia locale resta pronta), i preferiti e la superscopetta
+    if ((metodo === 'POST' && percorso === '/carte') || (metodo === 'PUT' && percorso === '/utente/config/preferiti') ||
+        (metodo === 'DELETE' && percorso === '/lista/comprati/ovunque')) {
+      const esiti = await Promise.allSettled(connesse().map(async ([, k]) => (await entroTempo(una(k), k))[0]));
       const buono = esiti.find((e) => e.status === 'fulfilled' && e.value.ok);
       return buono ? buono.value : (esiti.find((e) => e.status === 'fulfilled')?.value ?? Promise.reject(new TypeError('nessun server raggiungibile')));
     }
