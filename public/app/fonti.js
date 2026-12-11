@@ -100,6 +100,7 @@
     return originale(url, { ...init, method: metodo, headers: intest, body });
   }
 
+  const TEMPO_LETTURA = 6000;
   const comeJson = (risposta) => risposta.clone().json().catch(() => ({}));
   const rispondi = (dati, stato = 200) => new Response(JSON.stringify(dati), { status: stato, headers: { 'Content-Type': 'application/json' } });
 
@@ -148,6 +149,10 @@
     return connesse().length ? rispondi({ error: `${nome}: accesso scaduto, ricollegati da Altro → Server` }, 409) : rispondi({ error: 'Non autorizzato' }, 401);
   }
 
+  /** Un server spento (Tailscale chiuso) non deve bloccare la vista degli altri: dopo qualche secondo si va avanti senza. */
+  const entroTempo = (promessa, k) => Promise.race([promessa, new Promise((_, no) =>
+    setTimeout(() => no(new TypeError(`${fonti[k].nome} non risponde`)), TEMPO_LETTURA))]);
+
   async function instrada(input, init) {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
     const metodo = (init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
@@ -182,7 +187,7 @@
 
     // lettura da tutte le fonti collegate
     if (metodo === 'GET' && IN_TUTTE.some((r) => r.test(percorso))) {
-      const risultati = await Promise.allSettled(connesse().map(async ([, k]) => [...(await una(k)), k]));
+      const risultati = await Promise.allSettled(connesse().map(async ([, k]) => [...(await entroTempo(una(k), k)), k]));
       const buoni = risultati.filter((x) => x.status === 'fulfilled' && x.value[0].ok).map((x) => x.value);
       if (!buoni.length) {
         const brutto = risultati.find((x) => x.status === 'fulfilled');
