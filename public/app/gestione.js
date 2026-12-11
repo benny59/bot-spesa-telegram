@@ -101,6 +101,9 @@
     const nomeUtente = (id) => dati.utenti.find((u) => u.id === id)?.nome;
     return el('div', { class: 'gestione-blocco' },
       el('h4', {}, g.nome, ' ', bottone('✎', () => rinomina(g, 'del gruppo'))),
+      el('div', { class: 'gestione-riga' },
+        el('span', { class: 'muted grow' }, g.riservato ? '🔒 Riservato: ognuno vede i propri articoli e quelli del creatore' : 'Aperto: tutti vedono tutto'),
+        bottone(g.riservato ? 'Rendi aperto' : 'Rendi riservato', () => azione('gruppo_riservato', { gruppo: g.id, riservato: !g.riservato }))),
       g.membri.map((m) => el('div', { class: 'gestione-riga' },
         el('span', { class: 'grow' }, nomeUtente(m.id), m.pausa ? el('span', { class: 'muted' }, ' · in pausa') : null),
         bottone(m.pausa ? '▶ Riattiva' : '⏸ Pausa', () => azione('membro_pausa', { gruppo: g.id, utente: m.id, pausa: !m.pausa })),
