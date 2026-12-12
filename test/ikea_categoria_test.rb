@@ -27,6 +27,9 @@ Dir.mktmpdir("ikea-categoria-test") do |directory|
     r = aggiungi("Pane", link_url: "https://www.tigros.it/product/pane")
     fallisci("link di un altro negozio: #{r.inspect}") unless r["nome"] == "Pane"
 
+    r = aggiungi("Maglia", link_url: "https://www.decathlon.it/p/maglia-termica/302806/c335m8807917")
+    fallisci("Decathlon: #{r.inspect}") unless r["nome"] == "Maglia & Decathlon"
+
     DB.execute("INSERT INTO categorie (gruppo_id, topic_id, nome) VALUES (0, 0, 'Bagno')")
     bagno = DB.last_insert_row_id
     r = aggiungi("Tappetino", link_url: link, categoria_id: bagno)

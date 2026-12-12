@@ -4,6 +4,9 @@ require "json"
 require "time"
 require "set"
 require_relative "models/ikea_client"
+require_relative "models/decathlon_client"
+# Negozi i cui link, senza una categoria scelta, hanno la propria (CATEGORIA)
+NEGOZI_CON_CATEGORIA = [IkeaClient, DecathlonClient].freeze
 DB_PATH = ENV["SPESA_DB"].to_s.empty? ? "spesa.db" : ENV["SPESA_DB"]
 
 # ==============================================================================
@@ -2125,9 +2128,10 @@ end
     link_pulito = link_url.to_s.strip
     link_pulito = nil if link_pulito.empty?
 
-    # Link IKEA senza una categoria scelta: va in "IKEA" (fissa se esiste, altrimenti effimera)
-    if !categoria_id && IkeaClient.supports?(link_pulito)
-      nomi = nomi.map { |n| n.include?("&") ? n : "#{n} & #{IkeaClient::CATEGORIA}" }
+    # Link IKEA o Decathlon senza una categoria scelta: va in quella del negozio (fissa se esiste, altrimenti effimera)
+    negozio = !categoria_id && NEGOZI_CON_CATEGORIA.find { |n| n.supports?(link_pulito) }
+    if negozio
+      nomi = nomi.map { |n| n.include?("&") ? n : "#{n} & #{negozio::CATEGORIA}" }
     end
 
     ids_creati = []
