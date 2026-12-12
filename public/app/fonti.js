@@ -123,16 +123,16 @@
     for (const [elenco, k] of parti) {
       for (const c of elenco) {
         const chiave = `${c.nome.trim().toLowerCase()}|${c.codice}`;
-        const id = enc(c.id, k);
+        const [vero] = dec(c.id);  // l'id arriva già con lo scarto della sua fonte
         if (!viste.has(chiave)) {
-          const voce = { ...c, id, gemelle: [[k, c.id]], gruppiLight: c.gruppi };
+          const voce = { ...c, gemelle: [[k, vero]], gruppiLight: c.gruppi };
           viste.set(chiave, voce);
           fuori.push(voce);
         } else {
           const voce = viste.get(chiave);
-          voce.gemelle.push([k, c.id]);
+          voce.gemelle.push([k, vero]);
           voce.matrice = voce.matrice || c.matrice;
-          if (c.mia && !voce.mia) Object.assign(voce, { mia: true, id });  // quella mia comanda
+          if (c.mia && !voce.mia) Object.assign(voce, { mia: true, id: c.id });  // quella mia comanda
           voce.gruppiLight = voce.gruppiLight || c.gruppi;
           voce.condivisa = voce.condivisa || c.condivisa;
         }
