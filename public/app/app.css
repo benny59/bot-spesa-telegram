@@ -479,6 +479,8 @@ dialog ol { padding-left: 1.2em; }
 /* --- Info prodotto (Yuka / OpenFoodFacts, sola lettura) --- */
 #dlg-info { width: min(92vw, 480px); max-height: 85vh; overflow-y: auto; }
 .info-yuka { margin-bottom: 12px; }
+.info-pagina { display: block; margin-bottom: 12px; text-align: center; text-decoration: none; }
+.info-pagina[hidden] { display: none; }
 .info-yuka-hint { margin-top: 6px; }
 .info-off-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .info-off-head img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: #fff; }

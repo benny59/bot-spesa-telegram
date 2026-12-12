@@ -456,7 +456,7 @@ function renderItem(item) {
       ${buyer}
     </button>
     ${item.has_foto ? '<button class="icon-btn item-foto" data-action="foto" aria-label="Foto">🖼️</button>' : ''}
-    ${(item.gtin || isYukaLink(item.link_url)) ? '<button class="icon-btn item-info" data-action="info" aria-label="Info prodotto">ℹ️</button>' : ''}
+    ${(item.gtin || isWebLink(item.link_url)) ? '<button class="icon-btn item-info" data-action="info" aria-label="Info prodotto">ℹ️</button>' : ''}
     <button class="icon-btn item-more" data-action="more" aria-label="Azioni">⋯</button>
   </li>`;
 }
@@ -1523,6 +1523,10 @@ $('#dlg-carta').addEventListener('close', () => { resetCartaPreview(); keepAwake
 
 // ---------- info prodotto: Yuka / OpenFoodFacts (sola lettura) ----------
 
+function isWebLink(url) {
+  return /^https?:\/\//i.test(String(url || ''));
+}
+
 function isYukaLink(url) {
   return /^https:\/\/app\.yuka\.io\//i.test(String(url || ''));
 }
@@ -1541,6 +1545,7 @@ function fmtNum(n) {
 
 function resetInfoPanel() {
   $('#info-yuka').hidden = true;
+  $('#info-pagina').hidden = true;
   $('#info-loading').hidden = true;
   $('#info-empty').hidden = true;
   $('#info-off').hidden = true;
@@ -1602,10 +1607,16 @@ async function openInfoDialog(item) {
     $('#info-yuka-link').href = item.link_url;
     $('#info-yuka').hidden = false;
   }
+  // link di un negozio (IKEA, Decathlon, CoopShop, ...): la pagina del prodotto per saperne di più
+  const pagina = !yuka && isWebLink(item.link_url);
+  if (pagina) {
+    $('#info-pagina').href = item.link_url;
+    $('#info-pagina').hidden = false;
+  }
 
   const gtin = (item.gtin || '').trim();
   if (!gtin) {
-    if (!yuka) {
+    if (!yuka && !pagina) {
       $('#info-empty').textContent = 'Nessuna informazione disponibile per questo articolo.';
       $('#info-empty').hidden = false;
     }
@@ -2000,7 +2011,7 @@ async function fetchHelperRows(tab) {
         favorite: f,
         fotoPath: f.telegramPhotoId && f.telegramPhotoFileName
           ? `/foto/preferito/${encodeURIComponent(f.telegramPhotoFileName)}?file_id=${encodeURIComponent(f.telegramPhotoId)}` : '',
-        info: { nome: f.description, gtin: f.gtin || '', link_url: f.yukaLink || '', dim: !f.gtin && !isYukaLink(f.yukaLink) },
+        info: { nome: f.description, gtin: f.gtin || '', link_url: f.yukaLink || '', dim: !f.gtin && !isWebLink(f.yukaLink) },
         modifica: 'preferito'
       };
     })

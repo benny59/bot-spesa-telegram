@@ -171,7 +171,7 @@ class SpesaAdapter(
         holder.ivLink.visibility = if (item.linkUrl.isNotBlank() && !item.linkNegozio) View.VISIBLE else View.GONE
         holder.ivLink.setOnClickListener { onLink(item) }
 
-        holder.ivNutrition.alpha = if (item.gtin.isBlank()) 0.45f else 1f
+        holder.ivNutrition.alpha = if (item.gtin.isBlank() && !item.linkNegozio) 0.45f else 1f
         holder.ivNutrition.setOnClickListener { onProduct(item) }
 
         holder.ivFoto.visibility = if (item.hasFoto) View.VISIBLE else View.GONE

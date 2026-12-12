@@ -1134,8 +1134,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun apriInformazioniProdotto(item: SpesaItem) {
         if (item.gtin.isBlank()) {
-            pendingProductItem = item
-            avviaScannerInterno()
+            val scansiona = {
+                pendingProductItem = item
+                avviaScannerInterno()
+            }
+            // articolo di un negozio senza barcode (IKEA, Decathlon, ...): prima di tutto la sua pagina
+            if (item.linkNegozio) offriSitoNegozio(item, scansiona) else scansiona()
             return
         }
         lifecycleScope.launch {
@@ -1145,12 +1149,7 @@ class MainActivity : AppCompatActivity() {
             if (preview == null) {
                 if (item.linkNegozio) {
                     // prodotto importato da un negozio, senza scheda nutrizionale: si offre la pagina del negozio
-                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle(item.nome)
-                        .setMessage(R.string.scheda_non_disponibile)
-                        .setPositiveButton(R.string.apri_sito_negozio) { _, _ -> apriBrowserFallback(item.linkUrl.trim()) }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    offriSitoNegozio(item)
                 } else {
                     Toast.makeText(this@MainActivity, R.string.prodotto_non_trovato, Toast.LENGTH_LONG).show()
                 }
@@ -1158,6 +1157,16 @@ class MainActivity : AppCompatActivity() {
                 mostraInformazioniProdotto(preview)
             }
         }
+    }
+
+    private fun offriSitoNegozio(item: SpesaItem, scansiona: (() -> Unit)? = null) {
+        val dialogo = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(item.nome)
+            .setPositiveButton(R.string.apri_sito_negozio) { _, _ -> apriBrowserFallback(item.linkUrl.trim()) }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (scansiona == null) dialogo.setMessage(R.string.scheda_non_disponibile)
+        else dialogo.setNeutralButton(R.string.scansiona_prodotto) { _, _ -> scansiona() }
+        dialogo.show()
     }
 
     private fun associaProdotto(item: SpesaItem, barcode: String) {
