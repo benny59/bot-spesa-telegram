@@ -1327,10 +1327,14 @@ const fetchCartaBlobUrl = async (carta) => {
   return fetchBlobUrl(`/carte/${carta.id}/immagine?user_id=${state.auth.userId}`);  // il bot disegna i QR sul server
 };
 
+// Con un gruppo di Altervista aperto il verde dice «è in questo gruppo»; altrove (A51, viste trasversali)
+// il server non dice in quali gruppi sta una carta, e il verde resta «condivisa con qualche gruppo».
 function cartaMarker(carta) {
-  if (carta.mia && carta.condivisa) return '🟢';
-  if (carta.mia) return '🟡';
-  return '🔵';
+  if (!carta.mia) return '🔵';
+  const light = Fonti.light();
+  const gruppo = light && !state.sel.vista && state.sel.gruppoId ? Fonti.vero(state.sel.gruppoId, light.indice) : null;
+  const verde = gruppo === null ? carta.condivisa : (carta.gruppiLight || carta.gruppi || []).includes(gruppo);
+  return verde ? '🟢' : '🟡';
 }
 
 // Selezione per la stampa: null = elenco normale, altrimenti gli id spuntati.

@@ -69,7 +69,8 @@
             const gemella = (carta.gemelle || []).find(([i]) => i === k);
             const scelti = scelte.filter(([, c]) => c.checked).map(([g]) => g.id);
             await chiama('carta_salva', { id: gemella ? gemella[1] : Fonti.vero(carta.id, k) || 0, nome: carta.nome, codice: carta.codice, formato: carta.formato, gruppi: scelti });
-            carta.gruppiLight = scelti;
+            Object.assign(carta, { gruppiLight: scelti, condivisa: carta.condivisa || scelti.length > 0 });
+            renderCarteList();
             d.close();
             avvisa('Condivisione salvata');
           } catch (e) { avvisa(e.message); }
