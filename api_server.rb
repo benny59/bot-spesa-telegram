@@ -234,6 +234,31 @@ rescue EbsnShopClient::Error, FotoError => e
   false
 end
 
+# Link di un negozio noto arrivato senza i dati del prodotto (condivisione o incolla da Android): li legge il server.
+# La PWA li ha già (manda foto_url). Il nome scritto dall'utente resta: si sostituisce solo se manca.
+# => { nome:, link_url:, foto_url:, gtin: } oppure nil
+def completa_da_negozio(testo, link_url)
+  parti = DataManager.pulisci_nome_e_link(testo, link_url)
+  return nil unless RecipeImporter.shop_link?(parti[:link_url])
+
+  nome, categoria = parti[:nome].split('&', 2).map(&:strip)
+  senza_nome = nome.to_s.empty? || nome == 'Prodotto Yuka'
+  # "pane, latte https://..." senza link_url è un elenco di articoli, non un prodotto
+  return nil if link_url.empty? && !senza_nome
+
+  prodotto = RecipeImporter.preview(parti[:link_url])
+  nome = prodotto[:title] if senza_nome
+  {
+    nome: [nome, categoria].compact.join(' & '),
+    link_url: prodotto[:source_url],
+    foto_url: prodotto[:image_url].to_s,
+    gtin: DataManager.normalizza_gtin(prodotto[:gtin]).to_s
+  }
+rescue RecipeImporter::Error => e
+  warn "[IMPORT] prodotto non letto: #{e.message}"
+  nil
+end
+
 # Lega un barcode all'articolo e lo registra nel catalogo prodotti
 def imposta_gtin(item_id, gtin, nome)
   DataManager.upsert_prodotto(gtin, nome)
@@ -771,6 +796,13 @@ post '/lista' do
     halt 403, { error: 'accesso negato' }.to_json unless consentito
   end
 
+  negozio = completa_da_negozio(testo, link_url) if items.nil? && foto_url.empty? && picture_id.empty?
+  if negozio
+    testo, link_url, foto_url = negozio.values_at(:nome, :link_url, :foto_url)
+    gtin = negozio[:gtin] if gtin.empty?
+    split_items = false
+  end
+
   items_payload = items || testo
   if items && !categoria_effimera.empty?
     items_payload = items.map { |item| "#{item} & #{categoria_effimera}" }
@@ -794,7 +826,9 @@ post '/lista' do
     end
   end
 
-  foto_allegata = allega_foto_da_url(item_ids, user_id, foto_url)
+  # la foto letta dal server non si aggiunge a chi ne ha già una (riaggiunta di un articolo in lista)
+  senza_foto = negozio ? item_ids.reject { |id| DB.get_first_value("SELECT 1 FROM item_images WHERE item_id = ?", [id]) } : item_ids
+  foto_allegata = allega_foto_da_url(senza_foto, user_id, foto_url)
 
   if gruppo_id != 0 && user_id != 0
     nome_utente = DB.get_first_value("SELECT first_name FROM user_names WHERE user_id = ?", [user_id]) || 'Utente'
