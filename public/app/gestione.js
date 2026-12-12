@@ -133,6 +133,7 @@
       el('h4', {}, 'Utenti'),
       dati.utenti.map((u) => el('div', { class: 'gestione-riga' },
         el('span', { class: 'grow' }, u.nome, u.gestore ? ' (creatore)' : ''),
+        bottone(`✎ ${u.iniziali}`, () => { const i = prompt(`Iniziali di ${u.nome} (2 caratteri)`, u.iniziali); if (i?.trim()) azione('iniziali', { utente: u.id, iniziali: i }); }),
         u.gestore ? null : bottone('🔗 Nuovo accesso', () => chiama('utente_dispositivo', { utente: u.id }).then((r) => mostraLink(r.codice, `Accesso per ${u.nome}`)).catch((e) => avvisa(e.message))),
         u.gestore ? null : bottone('✕', () => { if (confirm(`Eliminare ${u.nome}? Perde l'accesso e le sue carte.`)) azione('utente_elimina', { utente: u.id }); })))));
   }

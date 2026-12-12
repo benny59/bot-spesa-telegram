@@ -238,6 +238,19 @@
     return instrada(input, init);
   };
 
+  // Chi è su entrambi i server ha su Altervista le stesse iniziali dell'A51 (dove sono uniche e legate a Telegram).
+  async function allineaIniziali() {
+    const trova = (tipo) => fonti.find((f) => f.tipo === tipo && f.token);
+    const bot = trova('bot');
+    const light = trova('light');
+    if (!bot?.userId || !light) return;
+    const io = await (await originale(new URL(`/me?user_id=${bot.userId}`, bot.url || location.origin), { headers: { Authorization: `Bearer ${bot.token}` } })).json();
+    if (io.initials) {
+      await originale(new URL('api.php', light.url), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': light.token }, body: JSON.stringify({ azione: 'iniziali', iniziali: io.initials }) });
+    }
+  }
+  allineaIniziali().catch(() => {});  // un server spento: si riprova alla prossima apertura
+
   // ---- interfaccia per il resto della PWA ----
   window.Fonti = {
     SCARTO, tutte: () => fonti, connesse,

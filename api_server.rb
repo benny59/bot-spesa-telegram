@@ -1547,12 +1547,13 @@ get '/me' do
   user_id = params[:user_id]&.to_i
   halt 400, { error: 'user_id mancante' }.to_json unless user_id && user_id != 0
   row = DB.get_first_row(
-    "SELECT first_name, last_name FROM user_names WHERE user_id = ?", [user_id]
+    "SELECT first_name, last_name, initials FROM user_names WHERE user_id = ?", [user_id]
   )
   halt 404, { error: 'utente non trovato' }.to_json unless row
   {
     first_name: row['first_name'].to_s,
     last_name:  row['last_name'].to_s,
+    initials:   row['initials'].to_s,
     is_creator: Whitelist.is_creator?(user_id)
   }.to_json
 end
