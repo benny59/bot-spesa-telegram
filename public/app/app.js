@@ -1337,6 +1337,8 @@ function cartaMarker(carta) {
   return verde ? '🟢' : '🟡';
 }
 
+window.ridisegnaCarte = () => renderCarteList();  // per gestione.js: questo è un modulo, le sue funzioni non si vedono fuori
+
 // Selezione per la stampa: null = elenco normale, altrimenti gli id spuntati.
 let carteDaStampare = null;
 let cartePdfFile = null;
