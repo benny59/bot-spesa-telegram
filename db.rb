@@ -3,6 +3,7 @@ require "sqlite3"
 require "json"
 require "time"
 require "set"
+require_relative "models/ikea_client"
 DB_PATH = ENV["SPESA_DB"].to_s.empty? ? "spesa.db" : ENV["SPESA_DB"]
 
 # ==============================================================================
@@ -2123,6 +2124,11 @@ end
 
     link_pulito = link_url.to_s.strip
     link_pulito = nil if link_pulito.empty?
+
+    # Link IKEA senza una categoria scelta: va in "IKEA" (fissa se esiste, altrimenti effimera)
+    if !categoria_id && IkeaClient.supports?(link_pulito)
+      nomi = nomi.map { |n| n.include?("&") ? n : "#{n} & #{IkeaClient::CATEGORIA}" }
+    end
 
     ids_creati = []
 
