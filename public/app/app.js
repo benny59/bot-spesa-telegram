@@ -377,6 +377,23 @@ async function refreshLista() {
   }
 }
 
+// In pausa o tolto dal gruppo aperto: si dice perché, si toglie dal menu e si passa a un altro.
+async function gruppoNonPiuMio(sel, err) {
+  if (sel.gruppoId !== state.sel.gruppoId || sel.topicId !== state.sel.topicId) return;
+  localStorage.removeItem(cacheKey());
+  state.items = [];
+  await loadGruppi().catch(() => {});
+  const cambiato = state.sel.gruppoId !== sel.gruppoId || state.sel.topicId !== sel.topicId;
+  const avviso = state.gruppi.length ? err.message : 'Nessun gruppo attivo: sei in pausa o non sei ancora in un gruppo. Chiedi al gestore.';
+  $('#offline').textContent = avviso;
+  $('#offline').hidden = state.gruppi.length > 0;
+  if (cambiato && state.gruppi.length) {
+    toast(`${err.message}: passo a un altro gruppo`);
+    refreshAgain = true;
+  }
+  render();
+}
+
 async function doRefresh() {
   const sel = { ...state.sel };
   const user = state.auth.userId;
@@ -394,6 +411,8 @@ async function doRefresh() {
     renderLista();
   } catch (err) {
     if (err instanceof AuthError) return handleError(err);
+    // il server ha risposto: non è un problema di rete
+    if (err.status === 403 || err.status === 404) return gruppoNonPiuMio(sel, err);
     const at = load(`${cacheKey()}.at`);
     $('#offline').textContent = at
       ? `Server non raggiungibile: lista aggiornata alle ${new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`

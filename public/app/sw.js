@@ -3,7 +3,7 @@
 // la versione nuova arriva in background e si vede al lancio successivo.
 // Chiamate API: sempre rete, mai in cache (i dati offline li gestisce app.js).
 
-const CACHE = 'spesa-app-v12';
+const CACHE = 'spesa-app-v13';
 const SHELL = [
   './',
   'app.css',
@@ -18,7 +18,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  // "reload": Altervista fa tenere i .js per 30 giorni, senza si installerebbero le copie vecchie
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((file) => new Request(file, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
