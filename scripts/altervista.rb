@@ -5,11 +5,13 @@
 #
 #   ruby scripts/altervista.rb collega '<link>'   una volta: link di "Aggiungi un mio dispositivo" della PWA
 #   ruby scripts/altervista.rb salute             da cron ogni ora al minuto 24 (alle 23:24 fa anche la scopetta)
+#   ruby scripts/altervista.rb link               da cron ogni 3 minuti: legge i link incollati su Altervista
 #   ruby scripts/altervista.rb backup             da cron una volta al giorno: A51 e Altervista sul NAS
 #   ruby scripts/altervista.rb nas rsync://utente@host/modulo/cartella ~/.nas_password   una volta: dove mettere le copie
 #   ruby scripts/altervista.rb stato
 #
-# Crontab:
+# Crontab (da ~/spesa):
+#   */3 * * * * cd ~/spesa && ruby scripts/altervista.rb link >> altervista.log 2>&1
 #   24 * * * * cd ~/spesa && ruby scripts/altervista.rb salute >> altervista.log 2>&1
 #   40 3 * * * cd ~/spesa && ruby scripts/altervista.rb backup >> altervista.log 2>&1
 #
@@ -23,10 +25,12 @@ require "tmpdir"
 require "zlib"
 require_relative "../models/altervista_client"
 require_relative "../models/backup_nas"
+require_relative "../models/gtin"
 
 module LavoriAltervista
   RADICE = File.expand_path("..", __dir__)
   GUASTI_PRIMA_DI_AVVISARE = 2 # un singolo errore di rete non merita un messaggio
+  MINUTI_DI_TENTATIVI = 30 # poi un link di un sito noto che non si legge resta com'è
 
   module_function
 
@@ -179,6 +183,51 @@ module LavoriAltervista
     errori.empty?
   end
 
+  # Legge i link incollati su Altervista (da lì non si esce in rete) e rimanda nome, barcode o ingredienti.
+  # Un guasto del sito qui tace: lo segnala già "salute". Restituisce quanti articoli ha sistemato.
+  def link(client = self.client, lettore: nil)
+    return 0 unless client
+
+    attesa = client.azione("link_attesa").fetch("articoli")
+    return 0 if attesa.empty?
+
+    lettore ||= lettore_dei_link
+    attesa.count { |articolo| leggi_link(client, lettore, articolo) }
+  rescue AltervistaClient::Errore => e
+    puts "#{Time.now.strftime("%F %T")} link non letti: #{e.message}"
+    0
+  end
+
+  # Caricato solo quando c'è qualcosa da leggere: cron passa spesso.
+  def lettore_dei_link
+    require_relative "../models/recipe_importer"
+    RecipeImporter
+  end
+
+  def leggi_link(client, lettore, articolo)
+    url = articolo["link_url"].to_s
+    esito = {}
+    if lettore.supports?(url)
+      begin
+        letto = lettore.preview(url)
+        esito = { titolo: letto[:title], ingredienti: letto[:ingredients], categoria: letto[:categoria],
+                  link_url: letto[:source_url], gtin: Gtin.normalizza(letto[:gtin]) }.compact
+      rescue StandardError => e
+        puts "#{Time.now.strftime("%F %T")} link non letto (#{url}): #{e.message}"
+        return false if articolo["minuti"].to_i < MINUTI_DI_TENTATIVI
+      end
+    end
+    client.azione("link_esito", id: articolo["id"], **esito)["ok"]
+  end
+
+  # Se la passata precedente è ancora in corso (sito lento), questa si salta.
+  def una_alla_volta(nome)
+    FileUtils.mkdir_p(File.dirname(stato_path))
+    File.open(File.join(File.dirname(stato_path), "#{nome}.lock"), File::WRONLY | File::CREAT) do |file|
+      yield if file.flock(File::LOCK_EX | File::LOCK_NB)
+    end
+  end
+
   def riepilogo
     s = leggi_stato
     quando = ->(t) { t ? Time.at(t).strftime("%d/%m %H:%M") : "mai" }
@@ -207,6 +256,7 @@ module LavoriAltervista
     case argomenti.first
     when "collega" then collega(argomenti.fetch(1))
     when "salute" then salute
+    when "link" then una_alla_volta("link") { link }
     when "backup"
       riuscito = backup
       avvisa("✅ Backup sul NAS fatto.\n#{riepilogo}") if riuscito && argomenti.include?("--esito")
@@ -219,7 +269,7 @@ module LavoriAltervista
       puts "NAS configurato e raggiungibile."
     when "stato" then puts riepilogo
     else
-      warn "uso: ruby scripts/altervista.rb collega <link> | nas <rsync://utente@host/modulo/cartella> <file_password> | salute | backup | stato"
+      warn "uso: ruby scripts/altervista.rb collega <link> | nas <rsync://utente@host/modulo/cartella> <file_password> | salute | link | backup | stato"
       exit 2
     end
   end

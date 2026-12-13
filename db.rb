@@ -5,6 +5,7 @@ require "time"
 require "set"
 require_relative "models/ikea_client"
 require_relative "models/decathlon_client"
+require_relative "models/gtin"
 # Negozi i cui link, senza una categoria scelta, hanno la propria (CATEGORIA)
 NEGOZI_CON_CATEGORIA = [IkeaClient, DecathlonClient].freeze
 DB_PATH = ENV["SPESA_DB"].to_s.empty? ? "spesa.db" : ENV["SPESA_DB"]
@@ -751,20 +752,7 @@ class DataManager
     risultato
   end
 
-  def self.normalizza_gtin(value)
-    gtin = value.to_s.gsub(/\D/, "")
-    return nil unless [8, 12, 13, 14].include?(gtin.length)
-
-    cifre = gtin.chars.map(&:to_i)
-    somma = cifre[0...-1].reverse.each_with_index.sum do |cifra, index|
-      cifra * (index.even? ? 3 : 1)
-    end
-    return nil unless ((10 - (somma % 10)) % 10) == cifre.last
-
-    # un EAN-8 scritto in forma GTIN-13/14 (zeri davanti, come fanno certi negozi) è lo stesso prodotto
-    senza_zeri = gtin.sub(/\A0+/, "")
-    senza_zeri.length <= 8 ? senza_zeri.rjust(8, "0") : gtin
-  end
+  def self.normalizza_gtin(value) = Gtin.normalizza(value)
 
   def self.upsert_prodotto(gtin, descrizione = nil)
     gtin = normalizza_gtin(gtin)

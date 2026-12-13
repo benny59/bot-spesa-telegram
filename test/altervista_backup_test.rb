@@ -130,6 +130,43 @@ LavoriAltervista.salute(su)
 LavoriAltervista.salute(su)
 verifica("un avviso al ritorno", avvisi.size == 2 && avvisi.last.include?("di nuovo"))
 
+# --- link incollati su Altervista ---
+class ClientLink
+  attr_reader :esiti
+
+  def initialize(articoli)
+    @articoli = articoli
+    @esiti = {}
+  end
+
+  def azione(nome, **p)
+    return { "articoli" => @articoli } if nome == "link_attesa"
+
+    @esiti[p.delete(:id)] = p
+    { "ok" => true }
+  end
+end
+
+module LettoreFinto
+  def self.supports?(url) = !url.include?("sconosciuto")
+
+  def self.preview(url)
+    raise "sito giù" if url.include?("rotto")
+    return { title: "Torta", ingredients: ["uova"], source_url: url } if url.include?("ricetta")
+
+    { kind: "product", title: "Latte", gtin: "8001234567890", source_url: url, categoria: nil }
+  end
+end
+
+urls = { 1 => ["prodotto", 0], 2 => ["ricetta", 0], 3 => ["sconosciuto", 0], 4 => ["rotto", 1], 5 => ["rotto", 60] }
+link = ClientLink.new(urls.map { |id, (u, m)| { "id" => id, "link_url" => "https://x/#{u}", "minuti" => m } })
+verifica("quattro sistemati", LavoriAltervista.link(link, lettore: LettoreFinto) == 4)
+verifica("prodotto, barcode errato scartato", link.esiti[1] == { titolo: "Latte", link_url: "https://x/prodotto" })
+verifica("ricetta", link.esiti[2][:ingredienti] == ["uova"])
+verifica("sito sconosciuto e vecchio guasto: rinuncia", link.esiti[3] == {} && link.esiti[5] == {})
+verifica("guasto recente: si riprova", !link.esiti.key?(4))
+verifica("il lettore vero si carica", LavoriAltervista.lettore_dei_link.supports?("https://www.ikea.com/it/it/p/billy-libreria-bianco-00263850/"))
+
 # --- porta chiusa: errore gestito ---
 porta = TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }
 begin
