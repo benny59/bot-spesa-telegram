@@ -2278,10 +2278,20 @@ document.querySelectorAll('#helper .tabs button').forEach((b) => b.addEventListe
 
 // ---------- menu generale ----------
 
+// Il browser non può avviare un'app dal nome del pacchetto: serve un indirizzo che Satispay accetta.
+// Su Android, se l'app manca, Chrome va al Play Store. Sul PC la voce non compare.
+function linkSatispay() {
+  if (isIos()) return 'satispay://';
+  if (!/Android/i.test(navigator.userAgent)) return '';
+  const store = encodeURIComponent('https://play.google.com/store/apps/details?id=com.satispay.customer');
+  return `intent://external/#Intent;scheme=satispay;package=com.satispay.customer;S.browser_fallback_url=${store};end`;
+}
+
 $('#btn-menu').addEventListener('click', () => {
   $('#menu-install').hidden = !state.installPrompt && !isIos();
   $('#menu-select').hidden = Boolean(state.sel.vista) || Boolean(state.selezione); // solo articoli della stessa lista
   $('#menu-gestione').hidden = !Fonti.light()?.gestore;
+  $('#menu-satispay').hidden = !linkSatispay();
   $('#dlg-menu').showModal();
 });
 
@@ -2294,6 +2304,8 @@ $('#dlg-menu').addEventListener('close', async () => {
     window.apriServer?.();
   } else if (action === 'gestione') {
     window.apriGestione?.();
+  } else if (action === 'satispay') {
+    location.href = linkSatispay();
   } else if (action === 'dispositivo') {
     window.collegaDispositivo?.();
   } else if (action === 'install') {
