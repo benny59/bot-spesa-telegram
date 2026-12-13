@@ -41,6 +41,9 @@ Dir.mktmpdir("link-aggiunta-test") do |directory|
     r = aggiungi(nome: "#{corto} & Casa")
     fallisci("categoria scritta: #{r.inspect}") unless r[0]["nome"] == "SOLFIBBLA Copripiumino IKEA & Casa"
 
+    r = aggiungi(nome: "2x #{corto}")
+    fallisci("quantità: #{r.inspect}") unless r.size == 1 && r[0]["nome"] == "2x SOLFIBBLA Copripiumino IKEA & IKEA"
+
     # la PWA manda già la foto: nessuna seconda lettura
     prima = $letture
     aggiungi(nome: "Lampada", link_url: scheda, foto_url: "https://www.ikea.com/y.jpg")

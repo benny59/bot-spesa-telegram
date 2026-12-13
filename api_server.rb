@@ -234,6 +234,9 @@ rescue EbsnShopClient::Error, FotoError => e
   false
 end
 
+# "2x", "3 pz", "x2": davanti a un link sono la quantità, non il nome
+SOLO_QUANTITA = /\A(?:x\s*\d{1,3}|\d{1,3}\s*(?:x|pz|pezzi)?)\z/i
+
 # Link di un negozio noto arrivato senza i dati del prodotto (condivisione o incolla da Android): li legge il server.
 # La PWA li ha già (manda foto_url). Il nome scritto dall'utente resta: si sostituisce solo se manca.
 # => { nome:, link_url:, foto_url:, gtin: } oppure nil
@@ -242,12 +245,13 @@ def completa_da_negozio(testo, link_url)
   return nil unless RecipeImporter.shop_link?(parti[:link_url])
 
   nome, categoria = parti[:nome].split('&', 2).map(&:strip)
-  senza_nome = nome.to_s.empty? || nome == 'Prodotto Yuka'
+  quantita = nome if nome.to_s.match?(SOLO_QUANTITA)
+  senza_nome = nome.to_s.empty? || nome == 'Prodotto Yuka' || !quantita.nil?
   # "pane, latte https://..." senza link_url è un elenco di articoli, non un prodotto
   return nil if link_url.empty? && !senza_nome
 
   prodotto = RecipeImporter.preview(parti[:link_url])
-  nome = prodotto[:title] if senza_nome
+  nome = [quantita, prodotto[:title]].compact.join(' ') if senza_nome
   {
     nome: [nome, categoria].compact.join(' & '),
     link_url: prodotto[:source_url],
