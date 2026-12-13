@@ -5,9 +5,10 @@ require "time"
 require "set"
 require_relative "models/ikea_client"
 require_relative "models/decathlon_client"
+require_relative "models/amazon_client"
 require_relative "models/gtin"
 # Negozi i cui link, senza una categoria scelta, hanno la propria (CATEGORIA)
-NEGOZI_CON_CATEGORIA = [IkeaClient, DecathlonClient].freeze
+NEGOZI_CON_CATEGORIA = [IkeaClient, DecathlonClient, AmazonClient].freeze
 DB_PATH = ENV["SPESA_DB"].to_s.empty? ? "spesa.db" : ENV["SPESA_DB"]
 
 # ==============================================================================
@@ -2116,7 +2117,7 @@ end
     link_pulito = link_url.to_s.strip
     link_pulito = nil if link_pulito.empty?
 
-    # Link IKEA o Decathlon senza una categoria scelta: va in quella del negozio (fissa se esiste, altrimenti effimera)
+    # Link IKEA, Decathlon o Amazon senza una categoria scelta: va in quella del negozio (fissa se esiste, altrimenti effimera)
     negozio = !categoria_id && NEGOZI_CON_CATEGORIA.find { |n| n.supports?(link_pulito) }
     if negozio
       nomi = nomi.map { |n| n.include?("&") ? n : "#{n} & #{negozio::CATEGORIA}" }

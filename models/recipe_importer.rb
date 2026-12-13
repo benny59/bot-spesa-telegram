@@ -5,10 +5,11 @@ require_relative "conad_client"
 require_relative "guacci_client"
 require_relative "ikea_client"
 require_relative "decathlon_client"
+require_relative "amazon_client"
 
 class RecipeImporter
-  PROVIDERS = [MonsieurCuisineClient, GialloZafferanoClient, EbsnShopClient, ConadClient, GuacciClient, IkeaClient, DecathlonClient].freeze
-  SHOP_PROVIDERS = [EbsnShopClient, ConadClient, GuacciClient, IkeaClient, DecathlonClient].freeze
+  PROVIDERS = [MonsieurCuisineClient, GialloZafferanoClient, EbsnShopClient, ConadClient, GuacciClient, IkeaClient, DecathlonClient, AmazonClient].freeze
+  SHOP_PROVIDERS = [EbsnShopClient, ConadClient, GuacciClient, IkeaClient, DecathlonClient, AmazonClient].freeze
 
   class Error < StandardError; end
 
@@ -34,7 +35,7 @@ class RecipeImporter
     raise Error, "Sito di ricette non supportato" unless provider
 
     provider.preview(url)
-  rescue MonsieurCuisineClient::Error, GialloZafferanoClient::Error, EbsnShopClient::Error => e # Conad, Guacci, Ikea e Decathlon usano lo stesso Error di EbsnShopClient
+  rescue MonsieurCuisineClient::Error, GialloZafferanoClient::Error, EbsnShopClient::Error => e # Conad, Guacci, Ikea, Decathlon e Amazon usano lo stesso Error di EbsnShopClient
     raise Error, e.message
   end
 end
