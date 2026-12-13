@@ -9,6 +9,7 @@ require_relative "../models/carte_fedelta_gruppo"
 require_relative "../models/lista_modello"
 require_relative "./storico_manager"
 require_relative "./lista_pdf"
+require_relative "../scripts/altervista"
 require_relative "../db"
 require_relative "./cleanup_manager"  # needed for /cleanup command
 
@@ -223,6 +224,21 @@ class MessageHandler
         message_thread_id: (context.config["topic_id"].to_i > 0 ? context.config["topic_id"].to_i : nil),
         text: abilitate ? "🔔 Notifiche operative riattivate in questo gruppo." : "🔕 Notifiche operative disattivate in questo gruppo."
       )
+      return
+
+    when %r{^/light(?:@\w+)?(?:\s+(backup))?$}
+      # Server "La Spesa" su Altervista e copie sul NAS: solo per il creatore, in privato.
+      backup = Regexp.last_match(1)
+      return unless !context.group_chat? && Whitelist.is_creator?(u_id)
+
+      if backup
+        # In un processo a parte: il NAS lento non deve fermare il bot.
+        script = File.expand_path("../scripts/altervista.rb", __dir__)
+        Process.detach(Process.spawn(RbConfig.ruby, script, "backup", "--esito", %i[out err] => ["altervista.log", "a"]))
+        bot.api.send_message(chat_id: c_id, text: "⏳ Backup avviato, ti scrivo l'esito.")
+      else
+        bot.api.send_message(chat_id: c_id, text: LavoriAltervista.riepilogo)
+      end
       return
 
     when "/cleanup"
