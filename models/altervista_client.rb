@@ -2,6 +2,7 @@
 
 require "json"
 require "net/http"
+require "openssl"
 require "uri"
 
 # Chiamate al server "La Spesa" su Altervista (versione light, PHP).
@@ -59,10 +60,9 @@ class AltervistaClient
     richiesta["X-Token"] = @token if @token
     richiesta["User-Agent"] = "bot-spesa"
     uri = richiesta.uri
-    risposta = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
-                                                   open_timeout: @attesa, read_timeout: @attesa) do |http|
-      http.request(richiesta)
-    end
+    opzioni = { use_ssl: uri.scheme == "https", open_timeout: @attesa, read_timeout: @attesa }
+    opzioni[:cert_store] = archivio_certificati if opzioni[:use_ssl]
+    risposta = Net::HTTP.start(uri.host, uri.port, **opzioni) { |http| http.request(richiesta) }
     dati = JSON.parse(risposta.body.to_s)
     return dati if risposta.is_a?(Net::HTTPSuccess)
 
@@ -72,5 +72,11 @@ class AltervistaClient
     raise Errore, "risposta non valida (HTTP #{risposta&.code})"
   rescue SystemCallError, IOError, SocketError, Timeout::Error, OpenSSL::SSL::SSLError => e
     raise Errore, "non raggiungibile: #{e.class}"
+  end
+
+  # Con OpenSSL recenti (Termux) l'archivio predefinito di Ruby può pretendere le CRL e rifiutare certificati
+  # validi ("unable to get certificate CRL"). Questo verifica comunque catena, scadenza e nome del sito.
+  def archivio_certificati
+    OpenSSL::X509::Store.new.tap(&:set_default_paths)
   end
 end
