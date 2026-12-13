@@ -2303,7 +2303,8 @@ function linkSatispay() {
   if (isIos()) return 'satispay://';
   if (!/Android/i.test(navigator.userAgent)) return '';
   const store = encodeURIComponent('https://play.google.com/store/apps/details?id=com.satispay.customer');
-  return `intent://external/#Intent;scheme=satispay;package=com.satispay.customer;S.browser_fallback_url=${store};end`;
+  // senza percorso: con "satispay://external/" (quello dei pagamenti) l'app si apre e si richiude
+  return `intent://#Intent;scheme=satispay;package=com.satispay.customer;S.browser_fallback_url=${store};end`;
 }
 
 $('#btn-menu').addEventListener('click', () => {
