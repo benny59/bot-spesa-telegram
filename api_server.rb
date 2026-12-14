@@ -24,6 +24,7 @@ require_relative 'models/item_action_message'
 require_relative 'models/group_manager'
 require_relative 'models/lista_modello'
 require_relative 'models/promemoria_ics'
+require_relative 'models/ponte'
 
 # Helper base: invia qualsiasi messaggio a un gruppo/topic Telegram
 def telegram_token_attivo = DataManager.token_telegram_attivo
@@ -165,6 +166,24 @@ before do
   next if auth && tokens.any? { |token| auth == "Bearer #{token}" }
 
   halt 401, { error: 'Unauthorized' }.to_json
+end
+
+# Gruppi che vivono su Altervista: la richiesta va là invece che sul DB locale (dopo l'autenticazione).
+before do
+  next unless %w[GET POST PATCH DELETE].include?(request.request_method)
+
+  corpo = {}
+  if request.media_type.to_s.include?('json')
+    testo = request.body.read
+    request.body.rewind
+    corpo = (JSON.parse(testo) rescue {}) unless testo.empty?
+  end
+  esito = Ponte::Api.gestisci(request.request_method, request.path_info, request.GET, corpo.is_a?(Hash) ? corpo : {})
+  next unless esito
+
+  stato, risposta, avviso = esito
+  notifica_gruppo(*avviso) if avviso
+  halt stato, risposta.to_json
 end
 
 error do

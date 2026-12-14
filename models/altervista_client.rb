@@ -9,7 +9,18 @@ require "uri"
 # Altervista non può chiamare l'esterno: è sempre l'A51 a interrogarlo.
 # Il piano è gratuito: poche richieste, niente ripetizioni automatiche.
 class AltervistaClient
-  Errore = Class.new(StandardError)
+  class Errore < StandardError
+    # stato: codice HTTP se il server ha risposto (nil se non raggiungibile); motivo: la sua spiegazione
+    attr_reader :stato, :motivo
+
+    def initialize(messaggio = nil, stato: nil, motivo: nil)
+      super(messaggio)
+      @stato = stato
+      @motivo = motivo
+    end
+  end
+
+  VERBI = { "GET" => Net::HTTP::Get, "POST" => Net::HTTP::Post, "PATCH" => Net::HTTP::Patch, "DELETE" => Net::HTTP::Delete }.freeze
 
   attr_reader :base
 
@@ -30,8 +41,21 @@ class AltervistaClient
   end
 
   # Consuma l'invito e restituisce il token di questo "dispositivo".
-  def accetta_invito(codice)
-    azione("invito_accetta", codice: codice).fetch("token")
+  def accetta_invito(codice, nome = nil)
+    azione("invito_accetta", **{ codice: codice, nome: nome }.compact).fetch("token")
+  end
+
+  # Le stesse rotte del server del bot, imitate da rest.php: GET e DELETE con i parametri nell'indirizzo.
+  def rotta(verbo, percorso, parametri = {})
+    uri = URI.join(@base, "rest.php")
+    in_indirizzo = %w[GET DELETE].include?(verbo)
+    uri.query = URI.encode_www_form({ _r: percorso }.merge(in_indirizzo ? parametri : {}))
+    richiesta = VERBI.fetch(verbo).new(uri)
+    unless in_indirizzo
+      richiesta["Content-Type"] = "application/json"
+      richiesta.body = JSON.generate(parametri)
+    end
+    invia(richiesta)
   end
 
   # Richiesta leggera e autenticata: verifica che PHP e MySQL rispondano.
@@ -67,7 +91,7 @@ class AltervistaClient
     return dati if risposta.is_a?(Net::HTTPSuccess)
 
     motivo = dati.is_a?(Hash) ? (dati["errore"] || dati["error"]) : nil
-    raise Errore, "HTTP #{risposta.code}#{": #{motivo}" if motivo}"
+    raise Errore.new("HTTP #{risposta.code}#{": #{motivo}" if motivo}", stato: risposta.code.to_i, motivo: motivo)
   rescue JSON::ParserError
     raise Errore, "risposta non valida (HTTP #{risposta&.code})"
   rescue SystemCallError, IOError, SocketError, Timeout::Error, OpenSSL::SSL::SSLError => e

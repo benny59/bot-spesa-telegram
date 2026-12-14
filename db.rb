@@ -2091,6 +2091,8 @@ end
       [items_text.to_s.strip].reject(&:empty?)
     end
     return [] if nomi.empty?
+    # Rete di sicurezza: un gruppo che vive su Altervista non si scrive mai qui.
+    raise "gruppo #{gruppo_id} esterno: scrittura locale rifiutata" if defined?(Ponte) && Ponte.remoto(gruppo_id)
 
     gtin = normalizza_gtin(gtin)
     gtin = nil if nomi.size != 1

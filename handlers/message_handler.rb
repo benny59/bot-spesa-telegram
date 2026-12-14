@@ -11,6 +11,7 @@ require_relative "./storico_manager"
 require_relative "./lista_pdf"
 require_relative "../models/pwa_link"
 require_relative "../scripts/altervista"
+require_relative "ponte_bot"
 require_relative "../db"
 require_relative "./cleanup_manager"  # needed for /cleanup command
 
@@ -131,6 +132,11 @@ class MessageHandler
       puts "[TRACE_PHOTO] 🖼️ Foto rilevata. Caption: '#{msg.caption}'"
       pending = DataManager.ottieni_pending(c_id, effective_t_id)
 
+      if pending && pending["action"]&.start_with?("add:") && Ponte.esterno?(pending["gruppo_id"])
+        bot.api.send_message(chat_id: c_id, text: "⚠️ Le foto non sono disponibili per questo gruppo: scrivi il nome dell'articolo.")
+        return
+      end
+
       if pending && pending["action"]&.start_with?("add:")
         puts "[TRACE_PHOTO] 🎯 MATCH! Procedo al salvataggio..."
         begin
@@ -197,6 +203,9 @@ class MessageHandler
     end
 
     DataManager.salva_config_utente(u_id, context.config)
+
+    # Gruppo che vive su Altervista: lista e aggiunte vanno là.
+    return if PonteBot.messaggio(bot, msg, context)
 
     case text
 
