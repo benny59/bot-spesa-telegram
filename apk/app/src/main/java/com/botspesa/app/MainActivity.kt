@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CHECKOUT_TAP = "checkout_tap_enabled"
         const val EXTRA_CTX_GRUPPO = "ctx_gruppo"
         const val EXTRA_CTX_TOPIC = "ctx_topic"
+        const val SEGNO_ESTERNO = "\u2601\uFE0F" // come lo aggiunge GET /gruppi
     }
 
     private lateinit var recyclerView: RecyclerView
@@ -98,6 +100,15 @@ class MainActivity : AppCompatActivity() {
     private var cameraImageUri: Uri? = null
     // "": vista normale, "tutti": tutti gli articoli, "miei": i miei articoli
     private var vistaAttuale: String = ""
+
+    // Gruppi che vivono sul server esterno (nome con ☁️): ogni lettura è una richiesta a quel server.
+    private val gruppiEsterni = mutableSetOf<Int>()
+    private var ultimoAggiornamento = 0L
+
+    // Spesa in corso: qualcuno ha spuntato da poco, quindi la lista va tenuta più fresca.
+    private var ultimaSpunta: Long? = null
+    private var listaVista = ""
+    private var presiVisti = emptySet<Int>()
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(::gestisciFotoSelezionata)
@@ -339,12 +350,17 @@ class MainActivity : AppCompatActivity() {
             mostraDialogConfigRete(primoAvvio = true)
         }
 
-        // Polling: aggiorna la lista ogni 5s quando l'app è in foreground
+        // Polling: aggiorna la lista quando l'app è in foreground, ogni 5s. Per i gruppi esterni ogni 30s,
+        // di nuovo 5s se negli ultimi 10 minuti è stato spuntato qualcosa.
+        // Il controllo precede l'attesa: al ritorno in primo piano una lista vecchia si aggiorna subito.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
+                    val esterno = vistaAttuale.isEmpty() && gruppoId in gruppiEsterni
+                    val inSpesa = ultimaSpunta?.let { SystemClock.elapsedRealtime() - it < 600_000L } == true
+                    val intervallo = if (esterno && !inSpesa) 30_000L else 5_000L
+                    if (SystemClock.elapsedRealtime() - ultimoAggiornamento >= intervallo) aggiornaLista()
                     delay(5_000)
-                    aggiornaLista()
                 }
             }
         }
@@ -2098,7 +2114,17 @@ class MainActivity : AppCompatActivity() {
             .onFailure { Toast.makeText(this, "Impossibile aprire il link", Toast.LENGTH_SHORT).show() }
     }
 
+    /** Un articolo preso che prima non lo era (sulla stessa lista) segnala che qualcuno sta facendo la spesa. */
+    private fun notaSpunte(nuovi: List<SpesaItem>) {
+        val lista = "$vistaAttuale:$gruppoId:$topicId"
+        val presi = nuovi.filter { it.isBought }.map { it.id }.toSet()
+        if (lista == listaVista && (presi - presiVisti).isNotEmpty()) ultimaSpunta = SystemClock.elapsedRealtime()
+        listaVista = lista
+        presiVisti = presi
+    }
+
     private fun aggiornaLista() {
+        ultimoAggiornamento = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2111,6 +2137,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             result.onSuccess { nuovi ->
+                notaSpunte(nuovi)
                 items.clear()
                 items.addAll(nuovi)
                 adapter.notifyDataSetChanged()
@@ -2294,9 +2321,15 @@ class MainActivity : AppCompatActivity() {
     private fun toggleItem(item: SpesaItem) {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { ApiClient.toggleItem(item.gruppoId, item.id, userId) }
+                runCatching { ApiClient.toggleItem(item.gruppoId, item.id, userId, !item.isBought) }
             }
-            result.onSuccess { aggiornaLista() }
+            result.onSuccess { giaPreso ->
+                ultimaSpunta = SystemClock.elapsedRealtime()
+                if (giaPreso != null) {
+                    Toast.makeText(this@MainActivity, getString(R.string.gia_preso_da, giaPreso), Toast.LENGTH_LONG).show()
+                }
+                aggiornaLista()
+            }
                   .onFailure { Toast.makeText(this@MainActivity, getString(R.string.errore_toggle), Toast.LENGTH_SHORT).show() }
         }
     }
@@ -2804,6 +2837,7 @@ class MainActivity : AppCompatActivity() {
                     val tNome  = if (gId == 0) ""
                                  else topics.find { it.topicId == tId }?.nome ?: "Principale"
                     GroupToolbarInfo(
+                        esterni = gruppi.filter { it.nome.endsWith(SEGNO_ESTERNO) }.map { it.id }.toSet(),
                         nomeGruppo = gNome,
                         nomeTopic = tNome,
                         gruppoId = gId,
@@ -2817,6 +2851,8 @@ class MainActivity : AppCompatActivity() {
                 val gNome = info.nomeGruppo
                 val tNome = info.nomeTopic
                 val gId = info.gruppoId
+                gruppiEsterni.clear()
+                gruppiEsterni.addAll(info.esterni)
                 notificheOperazioniPerGruppo.clear()
                 notificheOperazioniPerGruppo.putAll(info.notifichePerGruppo)
                 adapter.notifyDataSetChanged()
@@ -2857,6 +2893,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private data class GroupToolbarInfo(
+        val esterni: Set<Int>,
         val nomeGruppo: String,
         val nomeTopic: String,
         val gruppoId: Int,

@@ -633,8 +633,9 @@ object ApiClient {
         return cleaned.takeIf { it.length >= 3 }
     }
 
-    fun toggleItem(gruppoId: Int, itemId: Int, userId: Int): String {
-        val payload = gson.toJson(mapOf("gruppo_id" to gruppoId, "user_id" to userId))
+    /** Porta l'articolo allo stato voluto. Ritorna le iniziali di chi l'aveva già preso, se era un altro. */
+    fun toggleItem(gruppoId: Int, itemId: Int, userId: Int, comprato: Boolean): String? {
+        val payload = gson.toJson(mapOf("gruppo_id" to gruppoId, "user_id" to userId, "comprato" to comprato))
         val req = Request.Builder()
             .url("$baseUrl/lista/$itemId/toggle")
             .patch(payload.toRequestBody(JSON_TYPE))
@@ -642,7 +643,7 @@ object ApiClient {
             .build()
         val body = http.newCall(req).execute().use { it.body!!.string() }
         val map: Map<String, Any> = gson.fromJson(body, object : TypeToken<Map<String, Any>>() {}.type)
-        return map["comprato"] as? String ?: ""
+        return map["gia_preso"] as? String
     }
 
     fun deleteItem(gruppoId: Int, itemId: Int, userId: Int): Boolean {

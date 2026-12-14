@@ -116,6 +116,7 @@
     <string name="errore_upload_foto">Fehler beim Foto-Upload</string>
     <string name="link_non_disponibile">Link nicht verfügbar</string>
     <string name="impossibile_aprire_link">Link kann nicht geöffnet werden</string>
+    <string name="gia_preso_da">Schon von %1$s genommen</string>
     <string name="errore_toggle">Umschaltfehler</string>
     <string name="ripristina_articolo">Artikel wiederherstellen</string>
     <string name="cancella_articolo">Artikel löschen</string>

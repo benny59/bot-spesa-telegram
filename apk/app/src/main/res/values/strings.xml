@@ -116,6 +116,7 @@
     <string name="errore_upload_foto">Errore upload foto</string>
     <string name="link_non_disponibile">Link non disponibile</string>
     <string name="impossibile_aprire_link">Impossibile aprire il link</string>
+    <string name="gia_preso_da">Già preso da %1$s</string>
     <string name="errore_toggle">Errore toggle</string>
     <string name="ripristina_articolo">Ripristina articolo</string>
     <string name="cancella_articolo">Cancella articolo</string>

@@ -135,7 +135,7 @@ class KeyboardGenerator
       del_label += " ✅ #{buyer}" if is_comprato && !is_deleted && !is_unavailable
       del_label = clamp_inline_text(del_label)
 
-      cb_data = "mycomprato:#{item["id"]}:#{g_id}:#{t_id}:#{current_page}:0"
+      cb_data = "mycomprato:#{item["id"]}:#{g_id}:#{t_id}:#{current_page}:0:#{is_comprato ? 0 : 1}"
       cb_del = is_unavailable ? "toggle_disponibile:#{item["id"]}:#{g_id}:#{t_id}:#{current_page}" : "delete_item:#{item["id"]}:#{g_id}:#{t_id}:#{current_page}"
 
       keyboard << [

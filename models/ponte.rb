@@ -75,8 +75,9 @@ module Ponte
     chiama(user_id, "POST", "/lista", { gruppo_id: remoto(gruppo_id), topic_id: 0, nome: testo, split_items: true })
   end
 
-  def inverti_comprato(user_id, gruppo_id, item_id)
-    chiama(user_id, "PATCH", "/lista/#{item_id - SCARTO}/toggle", { gruppo_id: remoto(gruppo_id) })
+  def inverti_comprato(user_id, gruppo_id, item_id, voluto = nil)
+    parametri = { gruppo_id: remoto(gruppo_id), comprato: voluto }.compact
+    chiama(user_id, "PATCH", "/lista/#{item_id - SCARTO}/toggle", parametri)
   end
 
   def cancella(user_id, item_id) = chiama(user_id, "DELETE", "/lista/#{item_id - SCARTO}")

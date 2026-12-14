@@ -94,7 +94,7 @@ module PonteBot
   end
 
   BOTTONI = [
-    [:comprato, /\Amycomprato:(\d+):(-?\d+):\d+:(\d+):\d\z/],
+    [:comprato, /\Amycomprato:(\d+):(-?\d+):\d+:(\d+):\d(?::([01]))?\z/],
     [:cancella, /\Adelete_item:(\d+):(-?\d+):\d+:(\d+)\z/],
     [:disponibile, /\Atoggle_disponibile:(\d+):(-?\d+):\d+:(\d+)\z/],
     [:pagina, /\Aui_page:(-?\d+):\d+:(\d+)\z/],
@@ -117,41 +117,60 @@ module PonteBot
     g_id = context.config["db_id"].to_i if cosa == :nuova && trovato[1].empty?
     return false unless Ponte.esterno?(g_id)
 
-    esegui_bottone(bot, callback, context, cosa, item_id, g_id, pagina)
+    voluto = trovato[4] && trovato[4] == "1" if cosa == :comprato
+    # la spunta risponde dopo, per poter avvisare "già preso"
+    esegui_bottone(bot, callback, context, cosa, item_id, g_id, pagina, voluto)
     true
   end
 
-  def esegui_bottone(bot, callback, context, cosa, item_id, g_id, pagina)
+  def esegui_bottone(bot, callback, context, cosa, item_id, g_id, pagina, voluto = nil)
     user_id = callback.from.id
     case cosa
     when :non_disponibile then rispondi(bot, context, NON_DISPONIBILE)
     when :nuova then mostra(bot, context, g_id)
     when :pagina, :ricarica then aggiorna(bot, callback, context, g_id, pagina)
     when :scopetta then scopetta(bot, callback, context, g_id)
-    else tocco(bot, callback, context, cosa, item_id, g_id, pagina)
+    else tocco(bot, callback, context, cosa, item_id, g_id, pagina, voluto)
     end
   rescue Ponte::Errore => e
+    rispondi_tocco(bot, callback) if cosa == :comprato
     bot.api.send_message(chat_id: user_id == context.chat_id ? user_id : context.chat_id,
                          message_thread_id: thread(context), text: "⚠️ #{e.message}")
   end
 
-  def tocco(bot, callback, context, cosa, item_id, g_id, pagina)
+  def rispondi_tocco(bot, callback, gia_preso = nil)
+    avviso = gia_preso ? { text: "Già preso da #{gia_preso}", show_alert: true } : {}
+    bot.api.answer_callback_query(callback_query_id: callback.id, **avviso)
+  rescue StandardError => e
+    warn "[PONTE] risposta al bottone non riuscita: #{e.message}"
+  end
+
+  def tocco(bot, callback, context, cosa, item_id, g_id, pagina, voluto = nil)
     user_id = callback.from.id
     prima = Ponte.lista(user_id, g_id)
     voce = prima.find { |i| i["id"] == item_id }
     # bottone di un messaggio vecchio: l'articolo non c'è più, si mostra la lista com'è
-    return aggiorna(bot, callback, context, g_id, pagina, prima) unless voce
+    unless voce
+      rispondi_tocco(bot, callback) if cosa == :comprato
+      return aggiorna(bot, callback, context, g_id, pagina, prima)
+    end
 
     azione = case cosa
              when :comprato
-               Ponte.inverti_comprato(user_id, g_id, item_id)["comprato"].to_s.empty? ? "rimesso_in_lista" : "carrello"
+               preso = !voce["comprato"].to_s.empty?
+               esito = Ponte.inverti_comprato(user_id, g_id, item_id, voluto)
+               rispondi_tocco(bot, callback, esito["gia_preso"])
+               # già com'era richiesto: nessun avviso al gruppo
+               if voluto != preso
+                 esito["comprato"].to_s.empty? ? "rimesso_in_lista" : "carrello"
+               end
              when :cancella
                voce["deleted"] == 1 ? Ponte.ripristina(user_id, item_id) && "rimesso_in_lista" : Ponte.cancella(user_id, item_id) && "soft_delete"
              when :disponibile
                Ponte.disponibile(user_id, item_id, voce["disponibile"] == 0)
                voce["disponibile"] == 0 ? "disponibile" : "non_disponibile"
              end
-    GroupOperationalNotifier.item_action(bot: bot, item: voce, actor: callback.from.first_name || "Utente", action: azione)
+    GroupOperationalNotifier.item_action(bot: bot, item: voce, actor: callback.from.first_name || "Utente", action: azione) if azione
     aggiorna(bot, callback, context, g_id, pagina)
   end
 

@@ -588,12 +588,17 @@ function tapItem(item) {
       method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: user, disponibile: true }
     }));
   }
+  // si manda lo stato voluto, non "inverti": la spunta di chi arriva secondo non rimette l'articolo da comprare
+  const comprato = !item.comprato;
   // spunta ottimistica: il risultato vero arriva dal refresh
   item.comprato = item.comprato ? '' : initialsOf(state.auth.firstName);
   item.buyer_initials = item.comprato;
-  return runOnItem(item, () => api(`/lista/${item.id}/toggle`, {
-    method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: user }
-  }));
+  return runOnItem(item, async () => {
+    const esito = await api(`/lista/${item.id}/toggle`, {
+      method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: user, comprato }
+    });
+    if (esito.gia_preso) toast(`Già preso da ${esito.gia_preso}`);
+  });
 }
 
 let menuItem = null;

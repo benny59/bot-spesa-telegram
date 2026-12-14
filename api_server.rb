@@ -984,9 +984,11 @@ patch '/lista/:id/toggle' do
 
   halt 400, { error: 'gruppo_id mancante' }.to_json unless gruppo_id
 
-  result = Lista.toggle_comprato(gruppo_id, item_id, user_id)
+  voluto = [true, false].include?(body['comprato']) ? body['comprato'] : nil
+  altro = Lista.gia_preso_da(gruppo_id, item_id, user_id) if voluto
+  result = Lista.toggle_comprato(gruppo_id, item_id, user_id, voluto)
   halt 404, { error: 'item non trovato' }.to_json if result.nil?
-  { comprato: result.to_s }.to_json
+  { comprato: result.to_s, gia_preso: altro }.compact.to_json
 end
 
 # Sposta articoli in un'unica lista (gruppo:topic). Valida tutto prima di muovere, poi sposta in transazione.

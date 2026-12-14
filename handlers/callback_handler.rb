@@ -4,6 +4,7 @@ require_relative "storico_manager"
 require_relative "photo_album"
 require_relative "../models/carte_fedelta"
 require_relative "../models/whitelist"
+require_relative "../models/lista"
 require_relative "../models/lista_modello"
 
 require_relative "../models/context"
@@ -49,7 +50,8 @@ class CallbackHandler
     user_name = resolve_actor_name(user_id, callback.from.first_name)
 
     begin
-      safe_answer_callback_query(bot, callback)
+      # la spunta risponde dopo, per poter avvisare "già preso"
+      safe_answer_callback_query(bot, callback) unless data.start_with?("mycomprato:")
       puts "[CALLBACK] 🖱️ Ricevuto: '#{data}' da #{user_name}"
 
       return if PonteBot.callback(bot, callback, context)
@@ -284,15 +286,20 @@ when /^trigger_list:(-?\d*):(\d*)$/
         0,
         (s_all == 1)
       )
-    when /^mycomprato:(\d+):(-?\d+):(\d+):(\d+):(\d)$/
-      bot.api.answer_callback_query(callback_query_id: callback.id) rescue nil
-
+    when /^mycomprato:(\d+):(-?\d+):(\d+):(\d+):(\d)(?::([01]))?$/
       item_id, g_id, t_id, page, s_all = $1.to_i, $2.to_i, $3.to_i, $4.to_i, $5.to_i
+      voluto = $6 && $6 == "1" # nil: messaggio di prima dell'aggiornamento, si inverte
       item = DB.get_first_row("SELECT nome, gruppo_id, topic_id FROM items WHERE id = ?", [item_id])
       azione = nil
 
       # 1. Logica DB (La tua)
-      if DataManager.comprato?(item_id)
+      preso = !!DataManager.comprato?(item_id)
+      voluto = !preso if voluto.nil?
+      altro = Lista.gia_preso_da(item && item['gruppo_id'], item_id, user_id) if voluto && preso
+      safe_answer_callback_query(bot, callback, **(altro ? { text: "Già preso da #{altro}", show_alert: true } : {}))
+      if voluto == preso
+        # già com'era richiesto: si aggiorna solo il messaggio
+      elsif preso
         DataManager.despunta_articolo(item_id)
         azione = 'rimesso_in_lista'
       else
@@ -300,7 +307,7 @@ when /^trigger_list:(-?\d*):(\d*)$/
         azione = 'carrello'
       end
 
-      if item && item['gruppo_id'].to_i != 0
+      if azione && item && item['gruppo_id'].to_i != 0
         nome_utente = resolve_actor_name(user_id, callback.from.first_name)
         GroupOperationalNotifier.item_action(bot: bot, item: item, actor: nome_utente, action: azione)
       end

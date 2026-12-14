@@ -40,13 +40,31 @@ class Lista
     DataManager.ordina_items_per_categoria(rows)
   end
   # models/lista.rb
-  def self.toggle_comprato(gruppo_id, item_id, user_id)
+  # Iniziali di chi ha già l'articolo nel carrello, se è un altro; nil altrimenti.
+  def self.gia_preso_da(gruppo_id, item_id, user_id)
+    chi = DB.get_first_value("SELECT comprato FROM items WHERE id = ? AND gruppo_id = ?", [item_id, gruppo_id]).to_s.strip
+    return nil if chi.empty? || chi == "0" || chi.to_i == user_id.to_i
+
+    iniziali_acquirente(chi)
+  end
+
+  def self.iniziali_acquirente(chi)
+    iniziali = DB.get_first_value("SELECT initials FROM user_names WHERE user_id = ?", [chi.to_i]).to_s.strip
+    iniziali.empty? ? "U" : iniziali
+  end
+
+  # voluto: true = nel carrello, false = da comprare, nil = inverti (client non aggiornati).
+  # Con lo stato voluto, chi spunta un articolo già preso non lo rimette da comprare.
+  def self.toggle_comprato(gruppo_id, item_id, user_id, voluto = nil)
     item = DB.get_first_row("SELECT comprato FROM items WHERE id = ? AND gruppo_id = ?", [item_id, gruppo_id])
     return nil unless item
 
     current = item["comprato"]
 
-    if current.nil? || current.to_s.strip == "" || current.to_s == "0"
+    preso = !(current.nil? || current.to_s.strip == "" || current.to_s == "0")
+    return preso ? iniziali_acquirente(current) : "" if voluto == preso
+
+    if !preso
       DataManager.spunta_articolo(item_id, user_id)
     else
       DataManager.despunta_articolo(item_id)

@@ -35,16 +35,17 @@ def verifica(nome, condizione)
 end
 
 class Api
-  attr_reader :inviati, :modificati
+  attr_reader :inviati, :modificati, :risposte
 
   def initialize
     @inviati = []
     @modificati = []
+    @risposte = []
   end
 
   def send_message(**p) = @inviati << p
   def edit_message_text(**p) = @modificati << p
-  def answer_callback_query(**) = nil
+  def answer_callback_query(p = {}) = @risposte << p
   def method_missing(*, **) = nil
   def respond_to_missing?(*) = true
 end
@@ -68,6 +69,7 @@ def tocca(data, id, nome)
   cb = Telegram::Bot::Types::CallbackQuery.new(id: "1", chat_instance: "x", data: data, from: utente(id, nome), message: messaggio)
   $bot.api.inviati.clear
   $bot.api.modificati.clear
+  $bot.api.risposte.clear
   CallbackHandler.route($bot, cb, Context.from_callback(cb))
 end
 
@@ -77,6 +79,8 @@ def bottoni
   ui[:reply_markup].inline_keyboard.select { |r| r.first.callback_data.start_with?("mycomprato") }
     .to_h { |r| [r.first.text.delete("~").strip.downcase, r] }
 end
+
+def avviso = $bot.api.risposte.filter_map { |r| r[:text] }.join
 
 def locali = DB.get_first_value("SELECT COUNT(*) FROM items").to_i
 
@@ -128,7 +132,13 @@ begin
   comprato = bottoni["pane"][0].callback_data
   tocca(comprato, 11, "Marco")
   verifica("spunta", bottoni["pane"][1].text.include?("✅ #{sigle[marco]}"))
+  # chi ha ancora davanti il messaggio vecchio e tocca lo stesso bottone non annulla la spunta
+  tocca(comprato, 22, anna_nome)
+  verifica("doppia spunta: resta preso", bottoni["pane"][1].text.include?("✅ #{sigle[marco]}"))
+  verifica("doppia spunta: avvisa chi arriva secondo", avviso == "Già preso da #{sigle[marco]}")
   tocca(comprato, 11, "Marco")
+  verifica("doppio tocco proprio: resta preso, senza avviso", bottoni["pane"][1].text.include?("✅") && avviso.empty?)
+  tocca(bottoni["pane"][0].callback_data, 11, "Marco")
   verifica("spunta tolta", !bottoni["pane"][1].text.include?("✅"))
 
   cestino = bottoni["latte"][1].callback_data
@@ -165,6 +175,10 @@ begin
   verifica("app: aggiunta", stato == 201 && r["item_ids"].first >= Ponte::SCARTO && locali.zero?)
   stato, r = app("PATCH", "/lista/#{id}/toggle", { gruppo_id: 48, user_id: 22 })
   verifica("app: spunta", stato == 200 && !r["comprato"].empty?)
+  stato, r = app("PATCH", "/lista/#{id}/toggle", { gruppo_id: 48, user_id: 11, comprato: true })
+  verifica("app: doppia spunta", stato == 200 && r["comprato"] == sigle[anna] && r["gia_preso"] == sigle[anna])
+  stato, r = app("PATCH", "/lista/#{id}/toggle", { gruppo_id: 48, user_id: 11, comprato: false })
+  verifica("app: spunta tolta", stato == 200 && r["comprato"].empty? && !r.key?("gia_preso"))
   verifica("app: cancella", app("DELETE", "/lista/#{id}?gruppo_id=48&user_id=22").first == 200)
   verifica("app: ripristina", app("POST", "/lista/#{id}/restore?gruppo_id=48&user_id=22").first == 200)
   verifica("app: non disponibile", app("PATCH", "/lista/#{id}/disponibile", { gruppo_id: 48, user_id: 22, disponibile: false }).first == 200)
@@ -176,6 +190,23 @@ begin
   verifica("app: il resto è rifiutato", stato == 501 && r["error"].include?("non ancora disponibile"))
   verifica("app: utente non abbinato", app("GET", "/lista?gruppo_id=48&user_id=33").first == 403)
   verifica("app: niente sul DB locale", locali.zero?)
+
+  # --- gruppo locale: stesse regole ---
+  DB.execute("INSERT INTO gruppi (id, nome, chat_id, creato_da, notifiche_operazioni) VALUES (49, 'Casa', -49, 11, 0)")
+  DB.execute("INSERT INTO items (id, gruppo_id, topic_id, nome, comprato, creato_da) VALUES (1, 49, 0, 'riso', '', 11)")
+  _, r = app("PATCH", "/lista/1/toggle", { gruppo_id: 49, user_id: 11, comprato: true })
+  verifica("locale: spunta", r["comprato"] == "MA" && !r.key?("gia_preso"))
+  _, r = app("PATCH", "/lista/1/toggle", { gruppo_id: 49, user_id: 22, comprato: true })
+  verifica("locale: doppia spunta", r["comprato"] == "MA" && r["gia_preso"] == "MA")
+  tocca("mycomprato:1:49:0:0:0:1", 22, anna_nome)
+  verifica("locale, bot: resta preso e avvisa", DataManager.comprato?(1) && avviso == "Già preso da MA")
+  tocca("mycomprato:1:49:0:0:0:0", 11, "Marco")
+  verifica("locale, bot: spunta tolta", !DataManager.comprato?(1))
+  tocca("mycomprato:1:49:0:0:0", 11, "Marco")
+  verifica("locale, bottone di prima: inverte", DataManager.comprato?(1))
+  app("PATCH", "/lista/1/toggle", { gruppo_id: 49, user_id: 11 })
+  verifica("locale, app non aggiornata: inverte", !DataManager.comprato?(1))
+  DB.execute("DELETE FROM items")
 
   # --- Altervista irraggiungibile ---
   DB.execute("UPDATE config SET value = 'http://127.0.0.1:1/spesa/' WHERE key = 'altervista_url'")
