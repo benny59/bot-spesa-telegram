@@ -2341,11 +2341,21 @@ function linkSatispay() {
   return `intent://#Intent;scheme=satispay;package=com.satispay.customer;S.browser_fallback_url=${store};end`;
 }
 
+// Yuka accetta i propri indirizzi web: su Android l'intent apre l'app (se manca, Play Store); su iPhone lo stesso
+// indirizzo porta all'app o alla pagina di installazione. Sul PC la voce non compare.
+function linkYuka() {
+  if (isIos()) return 'https://app.yuka.io/';
+  if (!/Android/i.test(navigator.userAgent)) return '';
+  const store = encodeURIComponent('https://play.google.com/store/apps/details?id=io.yuka.android');
+  return `intent://app.yuka.io/#Intent;scheme=https;package=io.yuka.android;S.browser_fallback_url=${store};end`;
+}
+
 $('#btn-menu').addEventListener('click', () => {
   $('#menu-install').hidden = !state.installPrompt && !isIos();
   $('#menu-select').hidden = Boolean(state.sel.vista) || Boolean(state.selezione); // solo articoli della stessa lista
   $('#menu-gestione').hidden = !Fonti.light()?.gestore;
   $('#menu-satispay').hidden = !linkSatispay();
+  $('#menu-yuka').hidden = !linkYuka();
   $('#dlg-menu').showModal();
 });
 
@@ -2358,6 +2368,8 @@ $('#dlg-menu').addEventListener('close', async () => {
     window.apriServer?.();
   } else if (action === 'gestione') {
     window.apriGestione?.();
+  } else if (action === 'yuka') {
+    location.href = linkYuka();
   } else if (action === 'satispay') {
     location.href = linkSatispay();
   } else if (action === 'dispositivo') {
