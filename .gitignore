@@ -29,6 +29,7 @@ test/*
 !test/config_preferiti_visibility_test.rb
 !test/altervista_backup_test.rb
 !test/amazon_client_test.rb
+!test/pwa_link_test.rb
 
 # Ruby
 .bundle/

@@ -9,6 +9,7 @@ require_relative "../models/carte_fedelta_gruppo"
 require_relative "../models/lista_modello"
 require_relative "./storico_manager"
 require_relative "./lista_pdf"
+require_relative "../models/pwa_link"
 require_relative "../scripts/altervista"
 require_relative "../db"
 require_relative "./cleanup_manager"  # needed for /cleanup command
@@ -343,18 +344,21 @@ when "/setup_pin"
       kb = StoricoManager.genera_tastiera_checklist(bot, context, g_id, t_id)
       bot.api.send_message(chat_id: context.chat_id, message_thread_id: (t_id > 0 ? t_id : nil), text: "📋 *Checklist Intelligente*", reply_markup: kb, parse_mode: "Markdown") if kb
     when "/collegaapp"
-      require 'securerandom'
-      pin = "%06d" % SecureRandom.random_number(1_000_000)
-      DB.execute("DELETE FROM link_pins WHERE user_id = ?", [u_id])
-      DB.execute(
-        "INSERT INTO link_pins (pin, user_id, first_name) VALUES (?, ?, ?)",
-        [pin, u_id, msg.from.first_name.to_s]
-      )
+      pin = PwaLink.crea_pin(u_id, msg.from.first_name)
       bot.api.send_message(
         chat_id: u_id,
         text: "🔗 *Codice collegamento app*\n\n`#{pin}`\n\nInseriscilo nell'app entro 10 minuti.\n_Ogni volta che usi /collegaapp il codice precedente viene invalidato._",
         parse_mode: "Markdown"
       )
+    when %r{^/pwa(?:@\w+)?$}
+      # Autoinvito alla PWA: chi arriva qui ha già superato la whitelist. Il link va sempre in privato.
+      base = PwaLink.base
+      unless base
+        bot.api.send_message(chat_id: u_id, text: "⚠️ Indirizzo della PWA non configurato.")
+        return
+      end
+      pin = PwaLink.crea_pin(u_id, msg.from.first_name)
+      bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio(base, pin), link_preview_options: { is_disabled: true })
     when "/addcartagruppo"
       if g_chat_id < 0
         gruppo = DataManager.prendi_gruppo_da_chat_id(g_chat_id)

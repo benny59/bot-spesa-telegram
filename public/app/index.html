@@ -98,7 +98,8 @@
   <dialog id="dlg-login">
     <form id="login-form" method="dialog">
       <h2>Collega l'app</h2>
-      <p>Scrivi il PIN di 6 cifre ricevuto dal bot (server A51) oppure incolla il link d'invito (Altervista), poi premi Collega.</p>
+      <p>Scrivi il PIN di 6 cifre ricevuto dal bot (server A51) oppure incolla il link ricevuto (bot o invito Altervista), poi premi Collega.</p>
+      <p id="login-nota" class="muted" hidden>Se la pagina si è aperta dentro Telegram, scegli prima «Apri nel browser» dal menu in alto, poi premi Collega.</p>
       <input id="login-pin" placeholder="PIN o link d'invito" autocomplete="off" required>
       <p id="login-error" class="error" hidden></p>
       <button type="submit" class="primary wide">Collega</button>

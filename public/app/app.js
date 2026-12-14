@@ -128,10 +128,31 @@ function handleError(err) {
 
 // ---------- login ----------
 
+// Link mandato dal bot con /pwa: .../app/#pin=123456. Si collega solo premendo "Collega": il PIN vale una volta
+// e il browser interno di Telegram (dove l'accesso andrebbe perso) non deve consumarlo da solo.
+const inCasaDelBot = document.querySelector('meta[name=spesa-fonte]')?.content === 'bot';
+let pinDaLink = '';
+function leggiPinDaLink() {
+  const pin = inCasaDelBot && location.hash.match(/^#pin=(\d{6})$/)?.[1];
+  if (pin) pinDaLink = pin;
+  return Boolean(pin);
+}
+
+// Il link aperto dove c'è già un accesso (app installata o scheda già aperta).
+function pinConAccesso() {
+  const bot = Fonti.bot();
+  if (bot?.token) { // il PIN resta da parte: serve se l'accesso salvato non vale più
+    history.replaceState(null, '', location.pathname);
+    toast(`Questo dispositivo è già collegato come ${bot.utente || '?'}`);
+  } else showLogin(); // collegato solo ad Altervista: si aggiunge l'A51
+}
+
 function showLogin() {
+  $('#login-nota').hidden = !pinDaLink;
+  if (pinDaLink) $('#login-pin').value = pinDaLink;
   if ($('#dlg-login').open) return;
   $('#login-error').hidden = true;
-  $('#login-pin').value = location.hash.startsWith('#invito=') ? location.href : '';
+  if (!pinDaLink) $('#login-pin').value = location.hash.startsWith('#invito=') ? location.href : '';
   $('#login-pin').focus();
   $('#dlg-login').showModal();
 }
@@ -178,6 +199,7 @@ function applicaAccesso() {
 }
 
 async function dopoAccesso() {
+  pinDaLink = '';
   applicaAccesso();
   $('#dlg-login').close();
   await start();
@@ -193,8 +215,9 @@ $('#login-form').addEventListener('submit', async (e) => {
   $('#login-error').hidden = true;
   const testo = $('#login-pin').value.trim();
   try {
-    if (/^\d{6}$/.test(testo)) {
-      await collegaBot(testo);
+    const pin = testo.match(/(?:^|#pin=)(\d{6})$/)?.[1]; // il PIN scritto, o il link del bot incollato
+    if (pin) {
+      await collegaBot(pin);
     } else {
       const codice = (testo.match(/[a-f0-9]{32}/) || [])[0];
       if (!codice) throw new Error('Scrivi il PIN di 6 cifre (A51) o incolla il link di invito (Altervista)');
@@ -2724,6 +2747,10 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-if (state.auth) start();
-else adottaAccessoPrecedente().then((entrato) => { if (!entrato) showLogin(); });
+leggiPinDaLink();
+window.addEventListener('hashchange', () => { if (leggiPinDaLink()) pinConAccesso(); });
+if (state.auth) {
+  start();
+  if (pinDaLink) pinConAccesso();
+} else adottaAccessoPrecedente().then((entrato) => { if (!entrato) showLogin(); else if (pinDaLink) pinConAccesso(); });
 maybeShowInstallBanner();

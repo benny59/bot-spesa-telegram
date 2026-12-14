@@ -25,6 +25,7 @@ class CommandSetter
       Telegram::Bot::Types::BotCommand.new(command: "verbose", description: "Riattiva notifiche operative"),
       Telegram::Bot::Types::BotCommand.new(command: "reportcarte", description: "Report carte condivise nei gruppi"),
       Telegram::Bot::Types::BotCommand.new(command: "collegaapp", description: "Ottieni PIN per collegare l'app Android"),
+      Telegram::Bot::Types::BotCommand.new(command: "pwa", description: "Link per installare e collegare l'app web"),
     #Telegram::Bot::Types::BotCommand.new(command: "setup_pin", description: "Fissa il tasto di accesso rapido alla lista"),
     ]
 

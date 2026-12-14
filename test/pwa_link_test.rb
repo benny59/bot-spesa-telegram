@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+
+ENV["SPESA_DB"] = File.join(Dir.mktmpdir("pwa_link"), "spesa.db")
+require_relative "../models/pwa_link"
+
+def verifica(nome, condizione) = condizione || raise("FALLITO: #{nome}")
+
+primo = PwaLink.crea_pin(7, "Anna")
+secondo = PwaLink.crea_pin(7, "Anna")
+righe = DB.execute("SELECT pin, first_name FROM link_pins WHERE user_id = 7")
+verifica("un solo PIN per utente", righe.size == 1 && righe[0]["pin"] == secondo && secondo.match?(/\A\d{6}\z/) && primo.length == 6)
+
+verifica("senza certificato né config", PwaLink.base("/non/esiste").nil?)
+chiave = OpenSSL::PKey::RSA.new(2048)
+cert = OpenSSL::X509::Certificate.new
+cert.public_key = chiave.public_key
+cert.subject = cert.issuer = OpenSSL::X509::Name.parse("/CN=prova")
+cert.not_before = Time.now
+cert.not_after = Time.now + 60
+cert.add_extension(OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", "DNS:casa.example.org"))
+cert.sign(chiave, OpenSSL::Digest.new("SHA256"))
+file = File.join(File.dirname(ENV["SPESA_DB"]), "c.pem")
+File.write(file, cert.to_pem)
+verifica("dal certificato", PwaLink.base(file) == "https://casa.example.org:4443/app/")
+DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('pwa_url', 'https://altro.example/app')")
+verifica("config vince", PwaLink.base(file) == "https://altro.example/app/")
+verifica("link nel messaggio", PwaLink.messaggio(PwaLink.base(file), "000123").include?("https://altro.example/app/#pin=000123\n"))
+
+puts "OK"
