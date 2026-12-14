@@ -30,6 +30,8 @@
     }
   }
   const salva = () => localStorage.setItem(CHIAVE, JSON.stringify(fonti));
+  // Un link d'invito finito nel campo "indirizzo del server" (…/app/#invito=…) lo rende irraggiungibile: si ripara.
+  for (const f of fonti) if (f.tipo === 'light' && f.url?.includes('#')) { f.url = f.url.split('#')[0].replace(/app\/(index\.html)?$/, ''); salva(); }
   const connesse = () => fonti.map((f, i) => [f, i]).filter(([f]) => f.token);
 
   // ---- numeri ----

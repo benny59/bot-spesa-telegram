@@ -21,7 +21,13 @@
       el('p', { class: 'muted' }, 'Ogni gruppo vive su un solo server. Collegandoli entrambi li vedi tutti nello stesso menu.'),
       ...Fonti.tutte().map((f, i) => {
         const url = el('input', { value: f.url || (f.tipo === 'bot' ? '(questo sito)' : ''), placeholder: 'https://…', readonly: f.tipo === 'bot' && !f.url && document.querySelector('meta[name=spesa-fonte]')?.content === 'bot' ? '' : null,
-          onchange: (e) => Fonti.aggiungiUrl(i, e.target.value.trim()) });
+          onchange: (e) => {
+            const v = e.target.value.trim();
+            if (f.tipo !== 'light' || !v.includes('invito=')) return Fonti.aggiungiUrl(i, v);
+            e.target.value = f.url; // è un invito, non un indirizzo: va alla schermata di accesso
+            d.close();
+            window.showLogin(v);
+          } });
         return el('div', { class: 'gestione-blocco' },
           el('h4', {}, `${f.nome} `, el('span', { class: 'muted' }, f.token ? `· collegato come ${f.utente || '?'}` : '· non collegato')),
           f.url !== undefined && !(f.tipo === 'bot' && document.querySelector('meta[name=spesa-fonte]')?.content === 'bot') ? url : null,

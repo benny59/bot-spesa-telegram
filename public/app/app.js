@@ -147,12 +147,13 @@ function pinConAccesso() {
   } else showLogin(); // collegato solo ad Altervista: si aggiunge l'A51
 }
 
-function showLogin() {
+function showLogin(invito) {
   $('#login-nota').hidden = !pinDaLink;
   if (pinDaLink) $('#login-pin').value = pinDaLink;
   if ($('#dlg-login').open) return;
   $('#login-error').hidden = true;
   if (!pinDaLink) $('#login-pin').value = location.hash.startsWith('#invito=') ? location.href : '';
+  if (typeof invito === 'string') $('#login-pin').value = invito;
   $('#login-pin').focus();
   $('#dlg-login').showModal();
 }
@@ -164,10 +165,15 @@ window.showLogin = showLogin;
 async function apiLight(azione, parametri = {}, token = '') {
   const light = Fonti.light();
   if (!light) throw new Error('Nessun server Altervista configurato');
-  const res = await fetch(new URL('api.php', light.url), {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token },
-    body: JSON.stringify({ azione, ...parametri }), cache: 'no-store'
-  });
+  let res;
+  try {
+    res = await fetch(new URL('api.php', light.url), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token },
+      body: JSON.stringify({ azione, ...parametri }), cache: 'no-store'
+    });
+  } catch (err) { // "Failed to fetch" non dice nulla: si mostra cosa si è provato, basta una schermata per capire
+    throw new Error(`Altervista non raggiungibile (${err.message}). Indirizzo: ${light.url} - App aperta da: ${location.origin}`);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.errore || `Errore ${res.status}`);
   return data;
