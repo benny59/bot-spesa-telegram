@@ -519,7 +519,8 @@ get '/gruppi' do
   result = rows.map do |r|
     {
       id: r['id'],
-      nome: r['nome'],
+      # il segno distingue, nella PWA collegata anche ad Altervista, la via A51 da quella diretta
+      nome: Ponte.esterno?(r['id']) ? "#{r['nome']} \u2601\uFE0F" : r['nome'],
       chat_id: r['chat_id'],
       notifiche_operazioni: r['notifiche_operazioni'].to_i != 0
     }

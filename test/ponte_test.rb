@@ -170,6 +170,7 @@ begin
   verifica("app: non disponibile", app("PATCH", "/lista/#{id}/disponibile", { gruppo_id: 48, user_id: 22, disponibile: false }).first == 200)
   verifica("app: rimuovi", app("DELETE", "/lista/#{id}/rimuovi?gruppo_id=48&user_id=22").first == 200)
   verifica("app: scopetta", app("DELETE", "/lista/comprati?gruppo_id=48&topic_id=0&user_id=11").first == 200)
+  verifica("app: nome del gruppo segnato", app("GET", "/gruppi?user_id=11").last.any? { |g| g["nome"] == "Ferragosto \u2601\uFE0F" })
   verifica("app: categorie", app("GET", "/categorie?gruppo_id=48&topic_id=0&user_id=11").first == 200)
   stato, r = app("GET", "/checklist?gruppo_id=48&topic_id=0&user_id=11")
   verifica("app: il resto è rifiutato", stato == 501 && r["error"].include?("non ancora disponibile"))
