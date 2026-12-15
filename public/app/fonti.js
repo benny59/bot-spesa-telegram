@@ -103,6 +103,11 @@
   }
 
   const TEMPO_LETTURA = 6000;
+  // Conteggi del menu: il server della lista aperta si interroga a ogni giro, gli altri al massimo ogni due minuti
+  // (Altervista ha limiti di traffico, l'A51 può essere irraggiungibile). Una scrittura su un server rinfresca i suoi.
+  const CONTEGGI_LENTI = 120000;
+  const conteggiVisti = new Map();  // fonte -> { dati, quando }
+  let fonteAperta = null;           // la fonte dell'ultima lista letta
   const comeJson = (risposta) => risposta.clone().json().catch(() => ({}));
   const rispondi = (dati, stato = 200) => new Response(JSON.stringify(dati), { status: stato, headers: { 'Content-Type': 'application/json' } });
 
@@ -189,7 +194,14 @@
 
     // lettura da tutte le fonti collegate
     if (metodo === 'GET' && IN_TUTTE.some((r) => r.test(percorso))) {
-      const risultati = await Promise.allSettled(connesse().map(async ([, k]) => [...(await entroTempo(una(k), k)), k]));
+      const conteggi = /conteggi$/.test(percorso);
+      const risultati = await Promise.allSettled(connesse().map(async ([, k]) => {
+        const visto = conteggi && conteggiVisti.get(k);
+        if (visto && k !== fonteAperta && Date.now() - visto.quando < CONTEGGI_LENTI) return [{ ok: true }, visto.dati, k];
+        const esito = await entroTempo(una(k), k);
+        if (conteggi && esito[0].ok) conteggiVisti.set(k, { dati: esito[1], quando: Date.now() });
+        return [...esito, k];
+      }));
       const buoni = risultati.filter((x) => x.status === 'fulfilled' && x.value[0].ok).map((x) => x.value);
       if (!buoni.length) {
         const brutto = risultati.find((x) => x.status === 'fulfilled');
@@ -202,6 +214,7 @@
       return rispondi(parti.flatMap(([d]) => d));
     }
     // alcune scritture valgono per tutti i server: la carta nuova (la copia locale resta pronta), i preferiti e la superscopetta
+    if (metodo !== 'GET') conteggiVisti.clear();
     if ((metodo === 'POST' && percorso === '/carte') || (metodo === 'PUT' && percorso === '/utente/config/preferiti') ||
         (metodo === 'DELETE' && percorso === '/lista/comprati/ovunque')) {
       const esiti = await Promise.allSettled(connesse().map(async ([, k]) => (await entroTempo(una(k), k))[0]));
@@ -220,6 +233,7 @@
     if (k === null && (corpoVero?.gruppo_id === 0 || queryVera.gruppo_id === 0)) k = fonti.findIndex((f) => f.tipo === 'bot' && f.token);  // lista personale del bot
     if (k === null || k < 0) k = (connesse()[0] || [null, 0])[1];
     if (!fonti[k]?.token) return rispondi({ error: 'Non autorizzato' }, 401);
+    if (metodo === 'GET' && percorso === '/lista') fonteAperta = k;
     const [r, dati] = await una(k);
     if (r.status === 401) return fonteScaduta(k);
     if (r.status === 501) {
