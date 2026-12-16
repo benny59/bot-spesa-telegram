@@ -25,6 +25,7 @@ require_relative 'models/group_manager'
 require_relative 'models/lista_modello'
 require_relative 'models/promemoria_ics'
 require_relative 'models/ponte'
+require_relative 'models/collega_limite'
 
 # Helper base: invia qualsiasi messaggio a un gruppo/topic Telegram
 def telegram_token_attivo = DataManager.token_telegram_attivo
@@ -1791,10 +1792,19 @@ get '/lista/oggi' do
 end
 
 # Collega account Telegram tramite PIN generato dal bot
+COLLEGA_LIMITE = CollegaLimite.new
+
 post '/collega' do
   body = json_body
   pin  = body['pin'].to_s.strip
   halt 400, { error: 'pin mancante' }.to_json if pin.empty?
+
+  # REMOTE_ADDR e non request.ip: X-Forwarded-For lo può scrivere chiunque
+  tentativo, attesa = COLLEGA_LIMITE.prova(request.env['REMOTE_ADDR'].to_s)
+  unless tentativo
+    headers 'Retry-After' => attesa.to_s
+    halt 429, { error: "Troppi tentativi: riprova tra #{(attesa / 60.0).ceil} min" }.to_json
+  end
 
   # Scade dopo 10 minuti
   row = DB.get_first_row(
@@ -1803,6 +1813,7 @@ post '/collega' do
   )
   halt 404, { error: 'PIN non valido o scaduto' }.to_json unless row
 
+  COLLEGA_LIMITE.riuscito(tentativo)
   DB.execute("DELETE FROM link_pins WHERE pin = ?", [pin])
   { user_id: row['user_id'], first_name: row['first_name'], api_token: api_token_per_collegamento }.to_json
 end
