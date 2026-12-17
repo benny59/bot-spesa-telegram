@@ -163,6 +163,7 @@ di Altervista (oggi, secondo le note, c'è solo il nome Tailscale).
 | Bot muto | `tail ~/spesa/bot_spesa.log` | `sh ~/spesa/check_spesa.sh restart` |
 | Solo l'API non risponde | `api_server.log` | `sh ~/spesa/check_spesa.sh restart-api` |
 | Certificato | `~/.acme.sh/acme.sh --list` | Reinstallazione: `acme.sh --install-cert --ecc -d bennyspesa.duckdns.org --key-file ~/spesa/certs/key.pem --fullchain-file ~/spesa/certs/fullchain.pem --reloadcmd "sh ~/spesa/check_spesa.sh restart-api"` |
+| Altervista: «Non raggiungibile (Failed to fetch)» dalla PWA rossa | Preflight: `curl -i -X OPTIONS 'https://benny59.altervista.org/spesa/rest.php?_r=/ping' -H 'Origin: <indirizzo della PWA>' -H 'Access-Control-Request-Method: GET'` deve rispondere con `access-control-allow-origin` | Nome nuovo = aggiungerlo a `ORIGINI_AMMESSE` in `config.local.php` e ricaricare solo quel file in `includes/` (`curl --netrc -T … ftp://ftp.benny59.altervista.org/spesa/includes/config.local.php`) |
 | Dopo un reboot dell'A51 nessun servizio parte (porte 53, 4443, 4568 chiuse, ma il ping risponde) | `ps aux \| grep -E "ruby\|puma\|dnsmasq"` | Aprire l'app Termux (e sbloccare lo schermo): i servizi partono e il router torna sul DNS dell'A51 in ~30 s. Da capire perché `termux_boot` non parte da solo |
 | Da casa il banner "Server non raggiungibile" con Tailscale acceso | `dig +short bennyspesapub.duckdns.org`: se dà l'IP pubblico il router è passato a `1.1.1.1` | Il nome pubblico non passa da Tailscale. Causa osservata il 17/12: Wi-Fi dell'A51 degradato (-75 dBm, latenza 4–290 ms, Rx 6 Mbps). Si risolve da sé quando il Wi-Fi è stabile; il rimedio vero è il cavo Ethernet |
 | Dopo un reboot del router | Il Wi-Fi può non riagganciarsi (Android chiede conferma): impostare riconnessione automatica | Lo IP pubblico cambia: attendere il cron |
@@ -188,7 +189,7 @@ Ricordare: il DNS di casa non deve essere l'unico DNS (il secondario `1.1.1.1` r
 1. Sull'A51: `git pull` del commit `f8f4b6f` (il controllo riavvia il DNS da solo).
 2. Provare dal **telefono** sul Wi-Fi di casa, con "DNS privato" su Automatico.
 3. Aggiornare `README_RUN.md`: dice ancora di usare Tailscale o i dati mobili da casa.
-4. CORS/`ORIGINI_AMMESSE` di Altervista per il nome pubblico.
+4. ~~CORS/`ORIGINI_AMMESSE` di Altervista per il nome pubblico~~ — fatto il 17/12: aggiunto `https://bennyspesapub.duckdns.org:4443` in `config.local.php` (repo `spesa-light`, fuori da git) e caricato il solo file via FTP; provato dalla PWA rossa con l'accesso del creatore.
 5. Token per utente (deciso: per ora resta unico), e prova di ripristino su un'altra macchina.
 6. Valutare cosa fare di Altervista dopo due settimane.
 7. Rilascio dell'APK con la migrazione: serve una build **release firmata** e un `versionCode` più alto (il telefono USB riceve solo build debug).
