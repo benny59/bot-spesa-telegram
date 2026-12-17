@@ -2777,3 +2777,17 @@ if (state.auth) {
   if (pinDaLink) pinConAccesso();
 } else adottaAccessoPrecedente().then((entrato) => { if (!entrato) showLogin(); else if (pinDaLink) pinConAccesso(); });
 maybeShowInstallBanner();
+
+// L'indirizzo vecchio (nome Tailscale) funziona solo con Tailscale acceso: invita a passare a quello pubblico.
+// Sono due app diverse (ogni indirizzo ha i suoi dati): sul nuovo si entra con un PIN di /pwa.
+(() => {
+  if (location.hostname !== 'bennyspesa.duckdns.org') return;
+  const box = $('#nuovo-indirizzo');
+  const nuovo = 'https://bennyspesapub.duckdns.org:4443/app/';
+  box.innerHTML = '';
+  box.append('Questa app funziona solo con Tailscale acceso. Per usarla da qualsiasi rete apri il ');
+  const a = document.createElement('a');
+  a.href = nuovo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'nuovo indirizzo';
+  box.append(a, ' e collegati con il PIN che ricevi scrivendo /pwa al bot su Telegram. Poi puoi togliere questa icona.');
+  box.hidden = false;
+})();
