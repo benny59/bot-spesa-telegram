@@ -12,6 +12,7 @@ require_relative "handlers/callback_handler"
 require_relative "models/item_action_message"
 require_relative "models/group_operational_notifier"
 require_relative "utils/command_setter"
+require_relative "models/telegram_ascolto"
 
 # In bot_spesa.rb
 PID_FILE = File.join(__dir__, "bot_spesa.pid")
@@ -46,7 +47,7 @@ rescue => e
 end
 
 # 4. LOOP PRINCIPALE
-Telegram::Bot::Client.run(TOKEN) do |bot|
+TelegramAscolto.esegui(TOKEN) do |bot|
   CommandSetter.aggiorna_comandi(bot)
   puts "🤖 [BOT] In ascolto..."
 
