@@ -42,6 +42,13 @@ object ApiClient {
         return runCatching { http.newCall(req).execute().use { it.isSuccessful } }.getOrDefault(false)
     }
 
+    /** Prova un indirizzo qualsiasi (senza cambiare quello in uso) con il token dato. */
+    fun pingA(url: String, tok: String): Boolean {
+        val req = Request.Builder().url("${url.trimEnd('/')}/ping")
+            .apply { if (tok.isNotEmpty()) header("Authorization", "Bearer $tok") }.build()
+        return runCatching { http.newCall(req).execute().use { it.isSuccessful } }.getOrDefault(false)
+    }
+
     fun getGruppi(): List<Map<String, Any>> {
         val req = Request.Builder().url("$baseUrl/gruppi").auth().build()
         val body = http.newCall(req).execute().use { it.body!!.string() }

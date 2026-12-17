@@ -164,6 +164,7 @@
     <string name="url_server">URL server</string>
     <string name="token">Token</string>
     <string name="inserisci_url_completo">Inserisci un URL completo, per esempio http://192.168.1.10:4568</string>
+    <string name="indirizzo_migrato">Indirizzo del server aggiornato: ora funziona anche senza Tailscale</string>
     <string name="server_non_raggiungibile">Server non raggiungibile</string>
     <string name="cambia">Cambia</string>
     <string name="colori_topic">Colori topic</string>

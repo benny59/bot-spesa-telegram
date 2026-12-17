@@ -337,17 +337,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         aggiornaNomeUtente()
-        if (prefs.contains("api_url")) {
-            aggiornaStrutturaDrawer()
-            aggiornaLista()
-            caricaInfoGruppo()
-            if (prefs.getInt("user_id", 0) == 0) {
-                mostraDialogCollegaTelegram(primoAvvio = true)
-            } else {
-                tryConsumePendingShare()
+        // Chi usava l'indirizzo Tailscale passa al nome pubblico (se risponde) prima del primo caricamento.
+        if (MigrazioneIndirizzo.daMigrare(prefs.getString("api_url", null))) {
+            migrando = true
+            lifecycleScope.launch {
+                val cambiato = withContext(Dispatchers.IO) { MigrazioneIndirizzo.esegui(prefs) }
+                migrando = false
+                if (cambiato) Toast.makeText(this@MainActivity, R.string.indirizzo_migrato, Toast.LENGTH_LONG).show()
+                avvioIniziale(prefs)
             }
         } else {
-            mostraDialogConfigRete(primoAvvio = true)
+            avvioIniziale(prefs)
         }
 
         // Polling: aggiorna la lista quando l'app è in foreground, ogni 5s. Per i gruppi esterni ogni 30s,
@@ -359,7 +359,7 @@ class MainActivity : AppCompatActivity() {
                     val esterno = vistaAttuale.isEmpty() && gruppoId in gruppiEsterni
                     val inSpesa = ultimaSpunta?.let { SystemClock.elapsedRealtime() - it < 600_000L } == true
                     val intervallo = if (esterno && !inSpesa) 30_000L else 5_000L
-                    if (SystemClock.elapsedRealtime() - ultimoAggiornamento >= intervallo) aggiornaLista()
+                    if (!migrando && SystemClock.elapsedRealtime() - ultimoAggiornamento >= intervallo) aggiornaLista()
                     delay(5_000)
                 }
             }
@@ -1356,7 +1356,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 16, 48, 8)
         }
         val etUrl = EditText(this).apply {
-            hint = "http://IP:4568  oppure  http://hostname:4568"
+            hint = "https://bennyspesapub.duckdns.org:4443"
             setText(p.getString("api_url", "http://10.0.2.2:4567"))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
@@ -3000,6 +3000,23 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             dialog.show()
+        }
+    }
+
+    @Volatile private var migrando = false
+
+    private fun avvioIniziale(prefs: android.content.SharedPreferences) {
+        if (prefs.contains("api_url")) {
+            aggiornaStrutturaDrawer()
+            aggiornaLista()
+            caricaInfoGruppo()
+            if (prefs.getInt("user_id", 0) == 0) {
+                mostraDialogCollegaTelegram(primoAvvio = true)
+            } else {
+                tryConsumePendingShare()
+            }
+        } else {
+            mostraDialogConfigRete(primoAvvio = true)
         }
     }
 
