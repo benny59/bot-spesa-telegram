@@ -23,7 +23,7 @@
         const url = el('input', { value: f.url || (f.tipo === 'bot' ? '(questo sito)' : ''), placeholder: 'https://…', readonly: f.tipo === 'bot' && !f.url && document.querySelector('meta[name=spesa-fonte]')?.content === 'bot' ? '' : null,
           onchange: (e) => {
             const v = e.target.value.trim();
-            if (f.tipo !== 'light' || !v.includes('invito=')) return Fonti.aggiungiUrl(i, v);
+            if (f.tipo !== 'light' || !v.includes('invito=')) { if (Fonti.aggiungiUrl(i, v) === false) e.target.value = f.url; return; }
             e.target.value = f.url; // è un invito, non un indirizzo: va alla schermata di accesso
             d.close();
             window.showLogin(v);

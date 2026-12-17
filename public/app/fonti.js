@@ -30,6 +30,8 @@
     }
   }
   const salva = () => localStorage.setItem(CHIAVE, JSON.stringify(fonti));
+  // Un indirizzo di Altervista vuoto o senza "https://" (per esempio "/", salvato svuotando il campo) non serve a niente: si rimette quello giusto.
+  for (const f of fonti) if (f.tipo === 'light' && !/^https?:\/\/\S+$/i.test(f.url || '')) { f.url = (sito === 'bot' ? altro() : proprio()).url; salva(); }
   // Un link d'invito finito nel campo "indirizzo del server" (…/app/#invito=…) lo rende irraggiungibile: si ripara.
   for (const f of fonti) if (f.tipo === 'light' && f.url?.includes('#')) { f.url = f.url.split('#')[0].replace(/app\/(index\.html)?$/, ''); salva(); }
   const connesse = () => fonti.map((f, i) => [f, i]).filter(([f]) => f.token);
@@ -275,7 +277,14 @@
     bot: () => { const i = fonti.findIndex((f) => f.tipo === 'bot'); return i < 0 ? null : { ...fonti[i], indice: i }; },
     imposta(indice, valori) { Object.assign(fonti[indice], valori); salva(); },
     scollega(indice) { for (const c of ['token', 'userId', 'utente', 'gestore']) delete fonti[indice][c]; salva(); },
-    aggiungiUrl(indice, url) { fonti[indice].url = url.endsWith('/') || fonti[indice].tipo === 'bot' ? url : url + '/'; salva(); },
+    /** Salva l'indirizzo di un server. Ritorna false (e non salva) se quello di Altervista non è un indirizzo web. */
+    aggiungiUrl(indice, url) {
+      const f = fonti[indice];
+      if (f.tipo !== 'bot' && !/^https?:\/\/\S+$/i.test(url)) return false;
+      f.url = url.endsWith('/') || f.tipo === 'bot' ? url : url + '/';
+      salva();
+      return true;
+    },
     primaria: () => connesse()[0]?.[0] || null,
     gemelleDi: (id) => gemelle.get(id) || null,
     /** Il numero com'è sul server `indice`, o null se appartiene a un altro server. */
