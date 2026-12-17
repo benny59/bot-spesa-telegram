@@ -111,3 +111,11 @@ Notes:
 - The DuckDNS token is stored by acme.sh in `~/.acme.sh/account.conf`, not in the repo.
 - If a router/DNS filters names resolving to private IPs (DNS rebinding protection), set global nameservers in the Tailscale admin DNS settings.
 - Check renewal status: `~/.acme.sh/acme.sh --list`.
+
+Optional: users without Tailscale. Create a second DuckDNS name, forward TCP 4443 on the router to the A51 and re-run the setup with it as third argument (`-` skips the Tailscale IP step):
+
+```bash
+DUCKDNS_TOKEN=<token> sh scripts/setup_https_duckdns.sh <subdomain> - <public_subdomain>
+```
+
+The certificate then covers both names, and a cron entry (every 5 minutes, `--aggiorna-ip`) keeps the public name on the home IP, which changes every 24 hours; changes and errors go to `duckdns.log`. Only expose 4443, never the plain HTTP port. Many routers cannot reach their own public IP from inside the LAN: at home use the Tailscale name or mobile data.
