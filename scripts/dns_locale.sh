@@ -8,6 +8,7 @@
 #   sh scripts/dns_locale.sh start  <ip_lan_a51> <nome> [<nome>...]
 #   sh scripts/dns_locale.sh stop
 #   sh scripts/dns_locale.sh status
+#   sh scripts/dns_locale.sh ensure   (se c'è una configurazione salvata e dnsmasq non gira lo riavvia: lo usa check_spesa.sh)
 #   sh scripts/dns_locale.sh config <ip_lan_a51> <nome> [<nome>...]   (stampa la configurazione, non avvia nulla)
 
 PATH="/data/data/com.termux/files/usr/bin:$PATH"
@@ -42,16 +43,27 @@ attivo() {
   [ -f "$PIDF" ] && su -c "kill -0 $(cat "$PIDF" 2>/dev/null)" >/dev/null 2>&1
 }
 
+# Avvia dnsmasq con la configurazione già in $CONF (ferma prima l'istanza attiva, se c'è)
+avvia() {
+  command -v dnsmasq >/dev/null 2>&1 || { echo "dnsmasq non installato: pkg install dnsmasq" >&2; return 1; }
+  dnsmasq --test -C "$CONF" >/dev/null 2>&1 || { echo "configurazione non valida:" >&2; dnsmasq --test -C "$CONF"; return 1; }
+  attivo && su -c "kill $(cat "$PIDF")" && sleep 1
+  su -c "$(command -v dnsmasq) -C $CONF" || { echo "avvio fallito (vedi $LOG)" >&2; return 1; }
+  sleep 1
+  attivo || { echo "[dns] non risulta attivo (vedi $LOG)" >&2; return 1; }
+}
+
 case "$AZIONE" in
   config) genera_conf "$@" ;;
   start)
-    command -v dnsmasq >/dev/null 2>&1 || { echo "dnsmasq non installato: pkg install dnsmasq" >&2; exit 1; }
     genera_conf "$@" > "$CONF" || exit 1
-    dnsmasq --test -C "$CONF" >/dev/null 2>&1 || { echo "configurazione non valida:" >&2; dnsmasq --test -C "$CONF"; exit 1; }
-    attivo && su -c "kill $(cat "$PIDF")" && sleep 1
-    su -c "$(command -v dnsmasq) -C $CONF" || { echo "avvio fallito (vedi $LOG)" >&2; exit 1; }
-    sleep 1
-    attivo && echo "[dns] attivo su $1:53 per: $(shift; echo "$@")" || { echo "[dns] non risulta attivo (vedi $LOG)" >&2; exit 1; }
+    avvia || exit 1
+    echo "[dns] attivo su $1:53 per: $(shift; echo "$@")"
+    ;;
+  ensure)
+    [ -f "$CONF" ] || exit 0   # DNS di casa non configurato: niente da fare
+    attivo && exit 0
+    avvia && echo "$(date '+%F %T') [dns] riavviato" || exit 1
     ;;
   stop)
     attivo && su -c "kill $(cat "$PIDF")" && echo "[dns] fermato" || echo "[dns] non era attivo"
@@ -59,5 +71,5 @@ case "$AZIONE" in
   status)
     attivo && echo "[dns] attivo (pid $(cat "$PIDF"))" || { echo "[dns] fermo"; exit 1; }
     ;;
-  *) echo "uso: $0 {start|stop|status|config} ..." >&2; exit 2 ;;
+  *) echo "uso: $0 {start|stop|status|ensure|config} ..." >&2; exit 2 ;;
 esac

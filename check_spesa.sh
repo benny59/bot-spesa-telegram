@@ -213,6 +213,11 @@ elif [ "$ACTION" = "restart-api" ]; then
     kill_api_processes
 fi
 
+# 0. DNS di casa (dnsmasq): solo se è stato configurato con scripts/dns_locale.sh. Un errore qui non ferma il resto.
+if [ -f "$BOT_DIR/dnsmasq_spesa.conf" ]; then
+    sh "$BOT_DIR/scripts/dns_locale.sh" ensure >> "$LOG_FILE" 2>&1 || echo "$(date '+%Y-%m-%d %H:%M:%S') - DNS di casa non avviato (vedi dnsmasq_spesa.log)" >> "$LOG_FILE"
+fi
+
 # 1. Controllo Bot
 if is_bot_running; then
     : 
