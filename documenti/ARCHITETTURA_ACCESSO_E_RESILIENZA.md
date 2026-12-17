@@ -163,6 +163,7 @@ di Altervista (oggi, secondo le note, c'è solo il nome Tailscale).
 | Bot muto | `tail ~/spesa/bot_spesa.log` | `sh ~/spesa/check_spesa.sh restart` |
 | Solo l'API non risponde | `api_server.log` | `sh ~/spesa/check_spesa.sh restart-api` |
 | Certificato | `~/.acme.sh/acme.sh --list` | Reinstallazione: `acme.sh --install-cert --ecc -d bennyspesa.duckdns.org --key-file ~/spesa/certs/key.pem --fullchain-file ~/spesa/certs/fullchain.pem --reloadcmd "sh ~/spesa/check_spesa.sh restart-api"` |
+| PWA: «Altervista non raggiungibile (Invalid base URL). Indirizzo: /» | Menu → Server: il campo dell'indirizzo di Altervista contiene `/` (svuotato per incollare l'invito) | Dalla versione `ceba30a` si ripara da solo; prima: scrivere `https://benny59.altervista.org/spesa/` nel campo |
 | Altervista: «Non raggiungibile (Failed to fetch)» dalla PWA rossa | Preflight: `curl -i -X OPTIONS 'https://benny59.altervista.org/spesa/rest.php?_r=/ping' -H 'Origin: <indirizzo della PWA>' -H 'Access-Control-Request-Method: GET'` deve rispondere con `access-control-allow-origin` | Nome nuovo = aggiungerlo a `ORIGINI_AMMESSE` in `config.local.php` e ricaricare solo quel file in `includes/` (`curl --netrc -T … ftp://ftp.benny59.altervista.org/spesa/includes/config.local.php`) |
 | Dopo un reboot dell'A51 nessun servizio parte (porte 53, 4443, 4568 chiuse, ma il ping risponde) | `ps aux \| grep -E "ruby\|puma\|dnsmasq"` | Aprire l'app Termux (e sbloccare lo schermo): i servizi partono e il router torna sul DNS dell'A51 in ~30 s. Da capire perché `termux_boot` non parte da solo |
 | Da casa il banner "Server non raggiungibile" con Tailscale acceso | `dig +short bennyspesapub.duckdns.org`: se dà l'IP pubblico il router è passato a `1.1.1.1` | Il nome pubblico non passa da Tailscale. Causa osservata il 17/12: Wi-Fi dell'A51 degradato (-75 dBm, latenza 4–290 ms, Rx 6 Mbps). Si risolve da sé quando il Wi-Fi è stabile; il rimedio vero è il cavo Ethernet |
@@ -192,10 +193,12 @@ Ricordare: il DNS di casa non deve essere l'unico DNS (il secondario `1.1.1.1` r
 4. ~~CORS/`ORIGINI_AMMESSE` di Altervista per il nome pubblico~~ — fatto il 17/12: aggiunto `https://bennyspesapub.duckdns.org:4443` in `config.local.php` (repo `spesa-light`, fuori da git) e caricato il solo file via FTP; provato dalla PWA rossa con l'accesso del creatore.
 5. Token per utente (deciso: per ora resta unico), e prova di ripristino su un'altra macchina.
 6. Valutare cosa fare di Altervista dopo due settimane.
-7. Rilascio dell'APK con la migrazione: serve una build **release firmata** e un `versionCode` più alto (il telefono USB riceve solo build debug).
+7. ~~Rilascio dell'APK con la migrazione~~ — fatto il 18/12: **1.1.45 (codice 52)**, release firmata, `apk/releases/BotSpesa-v1.1.45.apk` (fuori da git). Installata con `-r` su un telefono con firma di produzione (SM-S911B): dati intatti, migrazione e widget verificati. Resta da **distribuire a mano** l'APK agli altri utenti; chi ha una versione vecchia deve cambiare l'indirizzo a mano (Configurazione rete) oppure aggiornare.
 8. Rendere affidabile l'avvio dei servizi dopo un reboot dell'A51 (oggi serve aprire Termux) e monitorare il segnale Wi-Fi (-75 dBm il 17/12 sera); se si ripete, cavo Ethernet con ricarica passante.
 9. La "Chiave del creatore" del login della PWA è quella di Altervista (non dell'A51): per l'A51 basta `/pwa` o `/collegaapp` dal Telegram del Creatore.
 
 ## 12. Cronologia del 17/12/2026 (ramo `development`)
 `0ea8493` limite PIN su `/collega` · `cd3fdd2` nome pubblico in `setup_https_duckdns.sh` · `18a727f` ascolto Telegram che
-riprova · `0c397c9` `/pwa` sul nome pubblico · `521589d` `scripts/dns_locale.sh` · `f8f4b6f` riavvio automatico del DNS · `3117f60` app blu: migrazione automatica al nome pubblico · `227fc0d` banner nella PWA rossa vecchia.
+riprova · `0c397c9` `/pwa` sul nome pubblico · `521589d` `scripts/dns_locale.sh` · `f8f4b6f` riavvio automatico del DNS · `3117f60` app blu: migrazione automatica al nome pubblico (release 1.1.45 in `7d7405d`) · `227fc0d` banner nella PWA rossa vecchia.
+
+**18/12/2026:** `ceba30a` PWA: l'indirizzo di Altervista vuoto o non valido (`/`) si ripara da solo e non si salva più (service worker v21) · `666b7df` `README_RUN.md` con il DNS di casa.
