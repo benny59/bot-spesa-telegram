@@ -69,8 +69,8 @@ Colori: **blu** = app Android · **rossa** = PWA servita dall'A51 · **verde** =
 | Client | Senza Tailscale | Con Tailscale | Note |
 |---|---|---|---|
 | Telegram | ✔ | ✔ | Indipendente dalla rete di casa: serve solo l'A51 acceso con Internet |
-| Blu | ✔ con URL `https://bennyspesapub.duckdns.org:4443` | ✔ | Un solo indirizzo configurabile, nessun ripiego automatico. I gruppi su Altervista passano dal ponte, con funzioni ridotte |
-| Rossa | ✔ | ✔ | Ogni indirizzo è un'app diversa: `bennyspesa` e `bennyspesapub` si installano e si collegano separatamente |
+| Blu | ✔ con URL `https://bennyspesapub.duckdns.org:4443` (provato ✔ da Wi-Fi di casa e da 4G) | ✔ | Un solo indirizzo configurabile, nessun ripiego automatico. **Migrazione automatica** (`3117f60`): chi ha l'IP Tailscale o `bennyspesa` passa da solo al nome pubblico se questo risponde con lo stesso token. Parla solo con l'A51; i gruppi su Altervista passano dal ponte, con funzioni ridotte |
+| Rossa | ✔ | ✔ | Ogni indirizzo è un'app diversa: `bennyspesa` e `bennyspesapub` si installano e si collegano separatamente (nessuna migrazione automatica possibile: dati per origine). Sul nome vecchio un **banner** invita a passare al nuovo (`227fc0d`) |
 | Verde | ✔, solo gruppi Altervista | idem | L'API dell'A51 non invia intestazioni CORS (non verificato a fondo): dalla verde non si leggono i gruppi A51 |
 
 **Collegamento di un nuovo dispositivo:** `/pwa` al bot in privato manda il link al nome pubblico con un PIN di 10 minuti
@@ -163,6 +163,8 @@ di Altervista (oggi, secondo le note, c'è solo il nome Tailscale).
 | Bot muto | `tail ~/spesa/bot_spesa.log` | `sh ~/spesa/check_spesa.sh restart` |
 | Solo l'API non risponde | `api_server.log` | `sh ~/spesa/check_spesa.sh restart-api` |
 | Certificato | `~/.acme.sh/acme.sh --list` | Reinstallazione: `acme.sh --install-cert --ecc -d bennyspesa.duckdns.org --key-file ~/spesa/certs/key.pem --fullchain-file ~/spesa/certs/fullchain.pem --reloadcmd "sh ~/spesa/check_spesa.sh restart-api"` |
+| Dopo un reboot dell'A51 nessun servizio parte (porte 53, 4443, 4568 chiuse, ma il ping risponde) | `ps aux \| grep -E "ruby\|puma\|dnsmasq"` | Aprire l'app Termux (e sbloccare lo schermo): i servizi partono e il router torna sul DNS dell'A51 in ~30 s. Da capire perché `termux_boot` non parte da solo |
+| Da casa il banner "Server non raggiungibile" con Tailscale acceso | `dig +short bennyspesapub.duckdns.org`: se dà l'IP pubblico il router è passato a `1.1.1.1` | Il nome pubblico non passa da Tailscale. Causa osservata il 17/12: Wi-Fi dell'A51 degradato (-75 dBm, latenza 4–290 ms, Rx 6 Mbps). Si risolve da sé quando il Wi-Fi è stabile; il rimedio vero è il cavo Ethernet |
 | Dopo un reboot del router | Il Wi-Fi può non riagganciarsi (Android chiede conferma): impostare riconnessione automatica | Lo IP pubblico cambia: attendere il cron |
 
 **Tornare indietro** (ognuno è indipendente): DNS di casa → profilo PUBBLICO del router, togliere "DNS manuale" (o
@@ -187,9 +189,12 @@ Ricordare: il DNS di casa non deve essere l'unico DNS (il secondario `1.1.1.1` r
 2. Provare dal **telefono** sul Wi-Fi di casa, con "DNS privato" su Automatico.
 3. Aggiornare `README_RUN.md`: dice ancora di usare Tailscale o i dati mobili da casa.
 4. CORS/`ORIGINI_AMMESSE` di Altervista per il nome pubblico.
-5. Token per utente, e prova di ripristino su un'altra macchina.
+5. Token per utente (deciso: per ora resta unico), e prova di ripristino su un'altra macchina.
 6. Valutare cosa fare di Altervista dopo due settimane.
+7. Rilascio dell'APK con la migrazione: serve una build **release firmata** e un `versionCode` più alto (il telefono USB riceve solo build debug).
+8. Rendere affidabile l'avvio dei servizi dopo un reboot dell'A51 (oggi serve aprire Termux) e monitorare il segnale Wi-Fi (-75 dBm il 17/12 sera); se si ripete, cavo Ethernet con ricarica passante.
+9. La "Chiave del creatore" del login della PWA è quella di Altervista (non dell'A51): per l'A51 basta `/pwa` o `/collegaapp` dal Telegram del Creatore.
 
 ## 12. Cronologia del 17/12/2026 (ramo `development`)
 `0ea8493` limite PIN su `/collega` · `cd3fdd2` nome pubblico in `setup_https_duckdns.sh` · `18a727f` ascolto Telegram che
-riprova · `0c397c9` `/pwa` sul nome pubblico · `521589d` `scripts/dns_locale.sh` · `f8f4b6f` riavvio automatico del DNS.
+riprova · `0c397c9` `/pwa` sul nome pubblico · `521589d` `scripts/dns_locale.sh` · `f8f4b6f` riavvio automatico del DNS · `3117f60` app blu: migrazione automatica al nome pubblico · `227fc0d` banner nella PWA rossa vecchia.
