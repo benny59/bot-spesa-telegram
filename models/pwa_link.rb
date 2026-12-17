@@ -18,13 +18,15 @@ module PwaLink
     pin
   end
 
-  def messaggio(base, pin)
+  # tailscale: il link è del nome raggiungibile solo dalla rete Tailscale (vedi pubblico?)
+  def messaggio(base, pin, tailscale: true)
+    avviso = tailscale ? "Prima accendi Tailscale: senza, la pagina non si apre." : "Si apre da qualsiasi rete, anche senza Tailscale."
     <<~TESTO
       📲 La tua app della spesa (vale 10 minuti, una volta sola)
 
       #{base}#pin=#{pin}
 
-      Prima accendi Tailscale: senza, la pagina non si apre.
+      #{avviso}
 
       • Prima volta: apri il link nel browser (Chrome o Safari), premi "Collega", poi installa l'app dal menu ⋮.
       • App già installata (Android): apri il link e scegli l'app. Se è già collegata te lo dice e non devi fare altro.
@@ -34,14 +36,32 @@ module PwaLink
     TESTO
   end
 
-  # Indirizzo della PWA: config "pwa_url", altrimenti il dominio del certificato HTTPS. nil se manca tutto.
-  def base(certificato = CERTIFICATO)
-    scelto = DB.get_first_value("SELECT value FROM config WHERE key = 'pwa_url'").to_s.strip
-    return "#{scelto.chomp('/')}/" unless scelto.empty?
-    return nil unless File.exist?(certificato)
+  # Nomi DNS del certificato HTTPS: il primo è quello Tailscale, l'eventuale secondo quello pubblico
+  # (scripts/setup_https_duckdns.sh <nome> <ip_tailscale> <nome_pubblico>).
+  def nomi(certificato = CERTIFICATO)
+    return [] unless File.exist?(certificato)
 
-    nomi = OpenSSL::X509::Certificate.new(File.read(certificato)).extensions.find { |e| e.oid == "subjectAltName" }
-    dominio = nomi && nomi.value[/DNS:([^,\s]+)/, 1]
+    san = OpenSSL::X509::Certificate.new(File.read(certificato)).extensions.find { |e| e.oid == "subjectAltName" }
+    san ? san.value.scan(/DNS:([^,\s]+)/).flatten : []
+  end
+
+  def config_pwa_url
+    DB.get_first_value("SELECT value FROM config WHERE key = 'pwa_url'").to_s.strip
+  end
+
+  # true se base() sceglie il nome pubblico del certificato (raggiungibile anche senza Tailscale)
+  def pubblico?(certificato = CERTIFICATO)
+    config_pwa_url.empty? && nomi(certificato).size > 1
+  end
+
+  # Indirizzo della PWA: config "pwa_url"; altrimenti il nome pubblico del certificato, se c'è, o il suo primo nome.
+  # nil se manca tutto.
+  def base(certificato = CERTIFICATO)
+    scelto = config_pwa_url
+    return "#{scelto.chomp('/')}/" unless scelto.empty?
+
+    elenco = nomi(certificato)
+    dominio = elenco[1] || elenco[0]
     dominio && "https://#{dominio}:#{ENV['SPESA_HTTPS_PORT'] || 4443}/app/"
   end
 end

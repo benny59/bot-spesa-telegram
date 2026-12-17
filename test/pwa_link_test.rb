@@ -19,13 +19,28 @@ cert.public_key = chiave.public_key
 cert.subject = cert.issuer = OpenSSL::X509::Name.parse("/CN=prova")
 cert.not_before = Time.now
 cert.not_after = Time.now + 60
-cert.add_extension(OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", "DNS:casa.example.org"))
-cert.sign(chiave, OpenSSL::Digest.new("SHA256"))
-file = File.join(File.dirname(ENV["SPESA_DB"]), "c.pem")
-File.write(file, cert.to_pem)
+def certificato_con(chiave, nomi, dove)
+  cert = OpenSSL::X509::Certificate.new
+  cert.public_key = chiave.public_key
+  cert.subject = cert.issuer = OpenSSL::X509::Name.parse("/CN=prova")
+  cert.not_before = Time.now
+  cert.not_after = Time.now + 60
+  cert.add_extension(OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", nomi.map { |n| "DNS:#{n}" }.join(",")))
+  cert.sign(chiave, OpenSSL::Digest.new("SHA256"))
+  File.write(dove, cert.to_pem)
+  dove
+end
+cartella = File.dirname(ENV["SPESA_DB"])
+file = certificato_con(chiave, ["casa.example.org"], File.join(cartella, "c.pem"))
 verifica("dal certificato", PwaLink.base(file) == "https://casa.example.org:4443/app/")
+verifica("un solo nome: Tailscale", !PwaLink.pubblico?(file) && PwaLink.messaggio(PwaLink.base(file), "000123").include?("Prima accendi Tailscale"))
+doppio = certificato_con(chiave, ["casa.example.org", "casapub.example.org"], File.join(cartella, "d.pem"))
+verifica("due nomi: vince il pubblico", PwaLink.base(doppio) == "https://casapub.example.org:4443/app/" && PwaLink.pubblico?(doppio))
+testo = PwaLink.messaggio(PwaLink.base(doppio), "000123", tailscale: !PwaLink.pubblico?(doppio))
+verifica("messaggio senza Tailscale", testo.include?("casapub.example.org:4443/app/#pin=000123") && !testo.include?("Prima accendi Tailscale") && testo.include?("anche senza Tailscale"))
 DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('pwa_url', 'https://altro.example/app')")
 verifica("config vince", PwaLink.base(file) == "https://altro.example/app/")
+verifica("config vince anche sul pubblico", PwaLink.base(doppio) == "https://altro.example/app/" && !PwaLink.pubblico?(doppio))
 verifica("link nel messaggio", PwaLink.messaggio(PwaLink.base(file), "000123").include?("https://altro.example/app/#pin=000123\n"))
 
 puts "OK"

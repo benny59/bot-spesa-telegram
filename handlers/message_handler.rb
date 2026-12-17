@@ -367,7 +367,7 @@ when "/setup_pin"
         return
       end
       pin = PwaLink.crea_pin(u_id, msg.from.first_name)
-      bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio(base, pin), link_preview_options: { is_disabled: true })
+      bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio(base, pin, tailscale: !PwaLink.pubblico?), link_preview_options: { is_disabled: true })
     when "/addcartagruppo"
       if g_chat_id < 0
         gruppo = DataManager.prendi_gruppo_da_chat_id(g_chat_id)
