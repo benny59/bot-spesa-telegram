@@ -118,4 +118,10 @@ Optional: users without Tailscale. Create a second DuckDNS name, forward TCP 444
 DUCKDNS_TOKEN=<token> sh scripts/setup_https_duckdns.sh <subdomain> - <public_subdomain>
 ```
 
-The certificate then covers both names, and a cron entry (every 5 minutes, `--aggiorna-ip`) keeps the public name on the home IP, which changes every 24 hours; changes and errors go to `duckdns.log`. Only expose 4443, never the plain HTTP port. Many routers cannot reach their own public IP from inside the LAN: at home use the Tailscale name or mobile data.
+The certificate then covers both names, and a cron entry (every 5 minutes, `--aggiorna-ip`) keeps the public name on the home IP, which changes every 24 hours; changes and errors go to `duckdns.log`. Only expose 4443, never the plain HTTP port. Many routers cannot reach their own public IP from inside the LAN (no NAT loopback), so from the home Wi-Fi the public name would not open. Fix it with a split-horizon DNS on the A51 itself (needs root, port 53):
+
+```bash
+sh scripts/dns_locale.sh start <a51_lan_ip> <public_subdomain>.duckdns.org <tailscale_subdomain>.duckdns.org
+```
+
+It answers the LAN IP for the app names and forwards everything else to 1.1.1.1/8.8.8.8; `check_spesa.sh` restarts it by itself (`dns_locale.sh ensure`). Then set the A51 as primary DNS (and `1.1.1.1` as secondary) in the router, where it can be set: on the Huawei H153-381 only in the APN profile ("set DNS servers manually"), not in the DHCP page. The router keeps using the last DNS that answered, so if the A51 Wi-Fi is unstable it may stay on `1.1.1.1` for a few minutes and the public name will not open from home; a wired connection avoids this. Also give the A51 a fixed IP-MAC reservation (the MAC differs per Wi-Fi network, 2.4 vs 5 GHz) and add the public origin to `ORIGINI_AMMESSE` of the Altervista site if the PWA must reach it. See `documenti/ARCHITETTURA_ACCESSO_E_RESILIENZA.md`.
