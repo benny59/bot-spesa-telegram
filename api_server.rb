@@ -1699,7 +1699,11 @@ post '/admin/pending/:target_id/approva' do
   target_id = params[:target_id].to_i
   pending = Whitelist.get_pending_requests.find { |r| r['user_id'] == target_id }
   halt 404, { error: 'Richiesta non trovata' }.to_json unless pending
-  Whitelist.approve_user(target_id, pending['username'].to_s, pending['full_name'].to_s)
+  begin
+    Whitelist.approve_user(target_id, pending['username'].to_s, pending['full_name'].to_s)
+  rescue Whitelist::Conflitto => e
+    halt 409, { error: e.message }.to_json
+  end
   { ok: true, user_id: target_id }.to_json
 end
 

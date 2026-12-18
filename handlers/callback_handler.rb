@@ -62,10 +62,13 @@ class CallbackHandler
       # In CallbackHandler (o nel blocco case del callback in bot_spesa.rb)
       when /^adm_app:(\d+):(.+):(.+)$/
       target_id, target_user, target_name = $1.to_i, $2, $3.gsub("_", " ")
+      # ✅ Azione su DB: Approva l'utente (prima di confermare: un id già di un ospite non va approvato)
+      begin
+        Whitelist.approve_user(target_id, target_user, target_name)
+      rescue Whitelist::Conflitto => e
+        return bot.api.answer_callback_query(callback_query_id: callback.id, text: "⚠️ #{e.message}", show_alert: true)
+      end
       bot.api.answer_callback_query(callback_query_id: callback.id, text: "✅ Utente approvato!")
-
-      # ✅ Azione su DB: Approva l'utente
-      Whitelist.approve_user(target_id, target_user, target_name)
 
       bot.api.edit_message_text(
         chat_id: callback.message.chat.id,
@@ -860,7 +863,11 @@ when /^add_from_hist:(.+):(-?\d+):(\d+)$/
 
   def self.handle_approve_user(bot, callback_query, chat_id, target_user_id, username, full_name)
     # ✅ Azione su DB centralizzata in Whitelist
-    Whitelist.approve_user(target_user_id, username, full_name.gsub("_", " "))
+    begin
+      Whitelist.approve_user(target_user_id, username, full_name.gsub("_", " "))
+    rescue Whitelist::Conflitto => e
+      return bot.api.send_message(chat_id: chat_id, text: "⚠️ #{e.message}")
+    end
 
     # Conferma al creatore (chi ha cliccato il tasto)
     bot.api.send_message(

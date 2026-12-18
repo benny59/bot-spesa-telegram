@@ -122,6 +122,25 @@ Dir.mktmpdir("ospiti-test") do |directory|
     DB.execute("INSERT INTO whitelist (user_id, added_at) VALUES (6149752672, '2026-02-23 00:00:00')")
     verifica("un id Telegram oltre 2^31 non esaurisce gli id degli ospiti", Ospiti.nuovo_id.between?(Ospiti::PRIMO_ID, Ospiti::ULTIMO_ID))
 
+    # id dell'ospite che coincide con un utente Telegram vero: nessuna fusione, nessuna sovrascrittura
+    giulia = Ospiti.trova("Giulia")
+    begin
+      Whitelist.approve_user(giulia, "vera", "Giulia Vera")
+      verifica("approve_user su id di ospite deve fallire", false)
+    rescue Whitelist::Conflitto => e
+      verifica("messaggio chiaro", e.message.include?("Giulia"))
+    end
+    verifica("l'ospite è rimasto com'era", Ospiti.ospite?(giulia) && DB.get_first_value("SELECT full_name FROM whitelist WHERE user_id = ?", [giulia]) != "Giulia Vera")
+    begin
+      Whitelist.add_user(giulia, nil, "Altra")
+      verifica("add_user su id esistente deve fallire", false)
+    rescue Whitelist::Conflitto
+      verifica("add_user non sovrascrive", DB.get_first_value("SELECT full_name FROM whitelist WHERE user_id = ?", [giulia]) != "Altra")
+    end
+    DB.execute("CREATE TABLE IF NOT EXISTS pending_requests (user_id INTEGER PRIMARY KEY, username TEXT, full_name TEXT, requested_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
+    Whitelist.approve_user(777_777_777, "x", "Normale")
+    verifica("un utente normale si approva ancora", !DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = 777777777").nil?)
+
     puts "ospiti_test: ok"
   end
 end

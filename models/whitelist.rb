@@ -38,7 +38,15 @@ class Whitelist
     DB.execute("SELECT * FROM whitelist ORDER BY full_name")
   end
 
+  # Un id già occupato (da un ospite o da un utente) non va mai sovrascritto o fuso con un altro.
+  class Conflitto < StandardError; end
+
+  def self.occupato_da_ospite?(user_id)
+    !DB.get_first_value("SELECT 1 FROM ospiti WHERE user_id = ?", [user_id.to_i]).nil?
+  end
+
   def self.add_user(user_id, username, full_name)
+    raise Conflitto, "L'id #{user_id} è già in whitelist." if DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = ?", [user_id.to_i])
     DB.execute("INSERT OR REPLACE INTO whitelist (user_id, username, full_name, added_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
                [user_id, username, full_name])
   end
@@ -120,6 +128,9 @@ class Whitelist
     "US"
   end
   def self.approve_user(user_id, username, full_name)
+    if occupato_da_ospite?(user_id)
+      raise Conflitto, "L'id #{user_id} coincide con quello dell'ospite #{DB.get_first_value('SELECT nome FROM ospiti WHERE user_id = ?', [user_id.to_i])}: richiesta non approvata."
+    end
     # Rimuovi dalla lista pending e aggiungi alla whitelist
     DB.execute("DELETE FROM pending_requests WHERE user_id = ?", [user_id])
     DB.execute("INSERT INTO whitelist (user_id, username, full_name) VALUES (?, ?, ?)",
