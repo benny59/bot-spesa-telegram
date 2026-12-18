@@ -781,8 +781,14 @@ object ApiClient {
             .post(body)
             .auth()
             .build()
-        return http.newCall(req).execute().use { it.isSuccessful }
+        return http.newCall(req).execute().use {
+            if (it.code == 501) throw FotoNonDisponibile()
+            it.isSuccessful
+        }
     }
+
+    /** Il server non accetta foto da questo account (ospite senza Telegram). */
+    class FotoNonDisponibile : Exception("Le foto non sono disponibili per questo account")
 
     fun eseguiScopetta(gruppoId: Int, topicId: Int, userId: Int): Boolean {
         val req = Request.Builder()

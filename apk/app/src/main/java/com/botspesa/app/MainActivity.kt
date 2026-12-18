@@ -1299,7 +1299,7 @@ class MainActivity : AppCompatActivity() {
             setPadding((24 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt(), 8)
         }
         android.widget.TextView(this).apply {
-            text = "1. Apri Telegram e scrivi al bot:\n    /collegaapp\n\n2. Il bot risponderà con un PIN a 6 cifre.\n\n3. Inseriscilo qui sotto:"
+            text = "Serve un PIN a 6 cifre.\n\n• Se usi Telegram: scrivi al bot /collegaapp.\n• Se sei un ospite: chiedilo a chi gestisce il gruppo (vale 60 minuti, una volta sola).\n\nInseriscilo qui sotto:"
             setPadding(0, 0, 0, (12 * dp).toInt())
         }.also { layout.addView(it) }
         val etPin = EditText(this).apply {
@@ -2038,7 +2038,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             result.onSuccess { aggiornaLista() }
-                  .onFailure { Toast.makeText(this@MainActivity, getString(R.string.errore_upload_foto), Toast.LENGTH_SHORT).show() }
+                  .onFailure { e ->
+                      val testo = if (e is ApiClient.FotoNonDisponibile) e.message else getString(R.string.errore_upload_foto)
+                      Toast.makeText(this@MainActivity, testo, Toast.LENGTH_LONG).show()
+                  }
         }
     }
 
@@ -3021,8 +3024,96 @@ class MainActivity : AppCompatActivity() {
                 tryConsumePendingShare()
             }
         } else {
-            mostraDialogConfigRete(primoAvvio = true)
+            mostraDialogPrimoCollegamento()
         }
+    }
+
+    /**
+     * Prima installazione: indirizzo del server (già compilato) e PIN, senza token.
+     * Il PIN stesso verifica che il server risponda, perché /ping senza token non passa.
+     */
+    private fun mostraDialogPrimoCollegamento() {
+        val dp = resources.displayMetrics.density
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((24 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt(), 8)
+        }
+        android.widget.TextView(this).apply {
+            text = "Per collegare l'app serve un PIN a 6 cifre: chiedilo a chi gestisce il gruppo (vale 60 minuti, una volta sola). Se usi Telegram, scrivi al bot /collegaapp."
+            setPadding(0, 0, 0, (12 * dp).toInt())
+        }.also { layout.addView(it) }
+        val etUrl = EditText(this).apply {
+            hint = "Indirizzo del server"
+            setText("https://bennyspesapub.duckdns.org:4443")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val etPin = EditText(this).apply {
+            hint = "PIN a 6 cifre"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            maxLines = 1
+        }
+        layout.addView(etUrl)
+        layout.addView(etPin)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Collega l'app")
+            .setView(layout)
+            .setCancelable(false)
+            .setPositiveButton("Collega", null)
+            .setNeutralButton("Impostazioni avanzate", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dlg.dismiss()
+                mostraDialogConfigRete(primoAvvio = true)
+            }
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val url = etUrl.text.toString().trim().trimEnd('/')
+                val pin = etPin.text.toString().trim()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    etUrl.error = getString(R.string.inserisci_url_completo)
+                    return@setOnClickListener
+                }
+                if (pin.length != 6) {
+                    etPin.error = "Inserisci 6 cifre"
+                    return@setOnClickListener
+                }
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            ApiClient.configure(url = url, tok = "")
+                            ApiClient.collegaPin(pin)
+                        }
+                    }
+                    dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                    val r = result.getOrNull()
+                    if (r != null) {
+                        prefs().edit()
+                            .putString("api_url", url)
+                            .putString("api_token", r.token ?: "")
+                            .putInt("user_id", r.userId)
+                            .putString("user_first_name", r.firstName)
+                            .apply()
+                        ApiClient.configure(url = url, tok = r.token ?: "")
+                        dlg.dismiss()
+                        aggiornaNomeUtente()
+                        aggiornaStrutturaDrawer()
+                        aggiornaLista()
+                        caricaInfoGruppo()
+                        Toast.makeText(this@MainActivity, "\u2713 Benvenuto, ${r.firstName}!", Toast.LENGTH_LONG).show()
+                        tryConsumePendingShare()
+                    } else {
+                        val msg = result.exceptionOrNull()?.message.orEmpty()
+                        etPin.error = when {
+                            msg.contains("HTTP 404") -> getString(R.string.pin_non_valido)
+                            msg.contains("HTTP 429") -> "Troppi tentativi: riprova tra qualche minuto"
+                            else -> getString(R.string.server_non_raggiungibile)
+                        }
+                    }
+                }
+            }
+        }
+        dlg.show()
     }
 
     private fun prefs() = getSharedPreferences("botspesa_prefs", Context.MODE_PRIVATE)
