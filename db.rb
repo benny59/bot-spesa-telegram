@@ -341,6 +341,21 @@ SQL
     );
   SQL
 
+  # Registro degli accessi senza token personale: chi usa ancora il token unico (o quello del bot)
+  # e chi bussa con un token sbagliato. Serve a sapere quando si può chiudere il token unico.
+  db.execute <<-SQL
+    CREATE TABLE IF NOT EXISTS api_accessi (
+      tipo TEXT NOT NULL,            -- 'unico' | 'bot' | 'rifiutato'
+      user_id INTEGER NOT NULL DEFAULT 0,  -- dichiarato dal client (non verificato); 0 se assente
+      agente TEXT NOT NULL DEFAULT '',     -- User-Agent per unico/bot, indirizzo per rifiutato
+      ultimo_ip TEXT NOT NULL DEFAULT '',
+      primo_uso DATETIME DEFAULT CURRENT_TIMESTAMP,
+      ultimo_uso DATETIME DEFAULT CURRENT_TIMESTAMP,
+      conteggio INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (tipo, user_id, agente)
+    );
+  SQL
+
   # "Oggi" = item urgenti per la giornata: flag condiviso nel gruppo, senza toccare items.
   db.execute <<-SQL
     CREATE TABLE IF NOT EXISTS oggi (

@@ -60,6 +60,27 @@ Dir.mktmpdir("api-token-test") do |directory|
     dati = JSON.parse(r.body)
     verifica("collega personale", r.status == 200 && dati["api_token"] != "unico-vecchio" && ApiToken.risolvi(dati["api_token"])["user_id"] == 8)
 
+    # Registro degli accessi
+    def accessi(tipo) = DB.execute("SELECT * FROM api_accessi WHERE tipo = ?", [tipo])
+    chiama.call("GET", "/ping?user_id=7", token: "unico-vecchio")
+    chiama.call("GET", "/ping?user_id=7", token: "unico-vecchio")
+    # le chiamate col token unico fatte prima (utenti 8, 7, 99 e senza user_id) sono già nel registro
+    verifica("token unico registrato per utente dichiarato", accessi("unico").map { |r| r["user_id"] }.sort == [0, 7, 8, 99])
+    verifica("entro 60 s non riscrive: conteggio fermo a 1", accessi("unico").all? { |r| r["conteggio"] == 1 })
+    chiama.call("GET", "/ping", token: "sbagliato")
+    verifica("rifiutato registrato", accessi("rifiutato").size == 1)
+    verifica("token personale non entra nel registro", begin
+      antes = DB.get_first_value("SELECT COUNT(*) FROM api_accessi")
+      chiama.call("GET", "/ping?user_id=7", token: nuovo)
+      DB.get_first_value("SELECT COUNT(*) FROM api_accessi") == antes
+    end)
+    DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('token', 'token-del-bot')")
+    chiama.call("GET", "/ping?user_id=7", token: "token-del-bot")
+    verifica("token del bot distinto", accessi("bot").size == 1)
+    DB.execute("DELETE FROM config WHERE key = 'token'")
+    (ApiToken::MAX_RIFIUTATI + 20).times { |i| ApiToken.registra_accesso("rifiutato", 0, "198.51.100.#{i}", "198.51.100.#{i}") }
+    verifica("rifiutati potati", accessi("rifiutato").size <= ApiToken::MAX_RIFIUTATI)
+
     # Revoca e rimozione dalla whitelist
     id = DB.get_first_value("SELECT id FROM api_tokens WHERE impronta = ?", [ApiToken.impronta(t)])
     verifica("non revoca token altrui", !ApiToken.revoca(id, 8) && ApiToken.risolvi(t))

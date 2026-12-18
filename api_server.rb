@@ -175,13 +175,20 @@ before do
   end
 
   # Token unico di prima (compatibilità: i dispositivi già collegati continuano a funzionare).
-  next if auth && tokens.any? { |token| auth == "Bearer #{token}" }
+  # Si registra chi lo usa ancora; il token del bot (accettato per ragioni storiche) si distingue.
+  valido = auth && tokens.find { |token| auth == "Bearer #{token}" }
+  if valido
+    bot = [DataManager.token_telegram_attivo, ENV['TELEGRAM_BOT_TOKEN']].compact.include?(valido)
+    ApiToken.registra_accesso(bot ? 'bot' : 'unico', user_id_dichiarati.first.to_i, request.user_agent, request.env['REMOTE_ADDR'])
+    next
+  end
 
+  ApiToken.registra_accesso('rifiutato', 0, request.env['REMOTE_ADDR'], request.env['REMOTE_ADDR'])
   halt 401, { error: 'Unauthorized' }.to_json
 end
 
-# Con un token personale, ogni user_id dichiarato (query, form o JSON) deve essere quello del token.
-def identita_coerente_con_token!(user_id)
+# user_id che la richiesta dichiara di essere (query, form o JSON), non verificati.
+def user_id_dichiarati
   dichiarati = [params['user_id']]
   if request.media_type.to_s.include?('json')
     testo = request.body.read
@@ -189,7 +196,12 @@ def identita_coerente_con_token!(user_id)
     corpo = (JSON.parse(testo) rescue nil) unless testo.empty?
     dichiarati << corpo['user_id'] if corpo.is_a?(Hash)
   end
-  return if dichiarati.all? { |valore| valore.to_s.to_i == 0 || valore.to_s.to_i == user_id }
+  dichiarati.map { |valore| valore.to_s.to_i }.reject(&:zero?).then { |ids| ids.empty? ? [0] : ids }
+end
+
+# Con un token personale, ogni user_id dichiarato deve essere quello del token.
+def identita_coerente_con_token!(user_id)
+  return if user_id_dichiarati.all? { |dichiarato| dichiarato == 0 || dichiarato == user_id }
 
   halt 403, { error: 'user_id non corrisponde al token' }.to_json
 end
