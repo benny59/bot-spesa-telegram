@@ -86,8 +86,12 @@ verifica("con un blocco non si applica", (PonteRiporto.applica(piano) rescue :bl
 con_ospite = tabelle.call
 con_ospite["sl_utenti"] << { "id" => "999", "nome" => "Ospite" }
 con_ospite["sl_membri"] << { "gruppo_id" => remoto.to_s, "utente_id" => "999", "in_pausa" => "0" }
-verifica("avviso: chi non ha Telegram perde il gruppo", PonteRiporto.piano(48, con_ospite)[:avvisi].any? { |a| a.include?("Ospite") && a.include?("non vedranno") })
-verifica("nessun avviso se tutti i membri sono abbinati", PonteRiporto.piano(48, tabelle.call)[:avvisi].none? { |a| a.include?("non vedranno") })
+piano_ospite = PonteRiporto.piano(48, con_ospite)
+verifica("eccezione: chi non ha Telegram", piano_ospite[:solo_altervista] == ["Ospite"] && !piano_ospite[:completo] && piano_ospite[:avvisi].any? { |a| a.include?("resta anche su Altervista") })
+verifica("tutti abbinati e nel gruppo: completo", PonteRiporto.piano(48, tabelle.call)[:completo])
+DB.execute("DELETE FROM memberships WHERE user_id = 22 AND gruppo_id = 48")
+verifica("eccezione: su Altervista ma non nel gruppo Telegram", PonteRiporto.piano(48, tabelle.call)[:fuori_dal_gruppo] == [anna_nome] && !PonteRiporto.piano(48, tabelle.call)[:completo])
+DB.execute("INSERT INTO memberships (user_id, gruppo_id) VALUES (22, 48)")
 
 DB.execute("INSERT INTO topics (chat_id, topic_id, nome) VALUES (?, 7, 'cucina')", [CHAT])
 piano = PonteRiporto.piano(48, tabelle.call)
@@ -124,10 +128,51 @@ scrivi.call(11, { nome: "olio" })
 piano3 = PonteRiporto.piano(48, tabelle.call)
 verifica("solo l'articolo nuovo", piano3[:articoli].map { |a| a[:nome] } == ["olio"])
 piano4 = PonteRiporto.piano(48, tabelle.call)
-PonteRiporto.applica(piano4, scollega: true)
+PonteRiporto.applica(piano4)
 verifica("storico: si somma a quello già sull'A51, solo il nuovo uso", DB.get_first_value("SELECT conteggio FROM storico_articoli WHERE gruppo_id = 48 AND nome = 'olio'") == 6)
+# gruppo completo: --scollega --elimina-remoto riporta e cancella il gruppo su Altervista
+verifica("il gruppo esiste ancora su Altervista", gestore.azione("gestione")["gruppi"].any? { |g| g["id"] == remoto })
+$stdout = StringIO.new
+PonteComandi.riporta(48, esegui: true, scollega: true, elimina_remoto: true, client: gestore)
+rapporto = $stdout.string
+$stdout = zitto
 verifica("--scollega: il gruppo torna locale", !Ponte.esterno?(48) && locali.call == 7)
+verifica("gruppo cancellato su Altervista", gestore.azione("gestione")["gruppi"].none? { |g| g["id"] == remoto })
+verifica("rapporto: tutti i membri tornati", rapporto.include?("con tutti i suoi membri"))
 verifica("scollegato non si riporta più", (PonteRiporto.piano(48, tabelle.call) rescue :errore) == :errore)
+
+# --- gruppo con un membro senza Telegram: torna sull'A51 ma resta anche su Altervista ---
+CHAT2 = -1_001_234_999
+remoto2 = gestore.azione("gruppo_crea", nome: "Cena #{Process.pid}")["gruppi"].map { |g| g["id"] }.max
+DB.execute("INSERT INTO gruppi (id, nome, chat_id, creato_da, notifiche_operazioni) VALUES (49, 'Cena', ?, 11, 0)", [CHAT2])
+DB.execute("INSERT INTO topics (chat_id, topic_id, nome) VALUES (?, 0, 'Generale')", [CHAT2])
+[11, 22].each { |u| DB.execute("INSERT INTO memberships (user_id, gruppo_id) VALUES (?, 49)", [u]) }
+$stdout = StringIO.new
+PonteComandi.abbina(11, marco.to_s, remoto2)
+PonteComandi.abbina(22, anna.to_s, remoto2)
+PonteComandi.collega(49, remoto2)
+$stdout = zitto
+ospite_nome = "Ospite#{Process.pid}"
+AltervistaClient.new(base).accetta_invito(gestore.azione("invito_crea", gruppo: remoto2)["codice"], ospite_nome)
+Ponte.chiama(22, "POST", "/lista", { gruppo_id: remoto2, topic_id: 0, nome: "vino" })
+piano_cena = PonteRiporto.piano(49, tabelle.call)
+verifica("eccezione reale: il nuovo utente non ha Telegram", piano_cena[:solo_altervista] == [ospite_nome] && !piano_cena[:completo])
+$stdout = StringIO.new
+rifiuta = begin
+  PonteComandi.riporta(49, esegui: true, scollega: true, elimina_remoto: true, client: gestore)
+  false
+rescue SystemExit
+  true
+end
+$stdout = zitto
+verifica("con eccezioni --elimina-remoto si rifiuta, senza scrivere", rifiuta && Ponte.esterno?(49) && DB.get_first_value("SELECT COUNT(*) FROM items WHERE gruppo_id = 49").zero?)
+$stdout = StringIO.new
+PonteComandi.riporta(49, esegui: true, scollega: true, client: gestore)
+rapporto_cena = $stdout.string
+$stdout = zitto
+verifica("i dati tornano e il gruppo è locale", !Ponte.esterno?(49) && DB.get_first_value("SELECT COUNT(*) FROM items WHERE gruppo_id = 49 AND nome = 'vino'") == 1)
+verifica("il gruppo resta su Altervista per chi non ha Telegram", gestore.azione("gestione")["gruppi"].any? { |g| g["id"] == remoto2 })
+verifica("rapporto al creatore con le eccezioni", rapporto_cena.include?("resta anche su Altervista") && rapporto_cena.include?(ospite_nome))
 
 # la lista dell'A51 ora è la sua, senza passare da Altervista
 verifica("articoli nella lista locale", DataManager.prendi_tutto_ovunque(11).count { |i| i["gruppo_id"] == 48 } >= 1)

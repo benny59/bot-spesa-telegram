@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 require "json"
+require "net/http"
 require_relative "ponte"
+require_relative "whitelist"
 
 # Percorso inverso del ponte: riporta sull'A51 un gruppo che viveva su Altervista (articoli, storico, modelli).
 # Si lavora in due tempi: piano() legge e non scrive mai, applica() scrive tutto in una sola transazione.
@@ -105,10 +107,17 @@ module PonteRiporto
       p[:modelli] << { chiave: chiave, topic_id: liste[m["gruppo_id"].to_i], nome: m["nome"].to_s, voci: voci, creato_da: gruppo["creato_da"] }
     end
 
-    # Chi sta solo su Altervista (nessun abbinamento a Telegram) dopo il ritorno non vede più il gruppo.
-    esclusi = riga("sl_membri", tabelle).select { |m| m["gruppo_id"].to_i == remoto && !utenti.key?(m["utente_id"].to_i) }
-                                          .map { |m| nomi_remoti[m["utente_id"].to_i] || "utente #{m["utente_id"]}" }
-    p[:avvisi] << "Senza Telegram, dopo il ritorno non vedranno più il gruppo: #{esclusi.join(", ")}." unless esclusi.empty?
+    # Eccezioni: chi sta su Altervista ma non ha Telegram (nessun abbinamento) o non è nel gruppo Telegram.
+    # Per loro il gruppo resta ANCHE su Altervista (da quel momento le due liste sono separate); con zero eccezioni
+    # il gruppo di Altervista non serve più e si può cancellare.
+    iscritti = DB.execute("SELECT user_id FROM memberships WHERE gruppo_id = ?", [locale]).map { |r| r["user_id"] }
+    nome_di = ->(id) { nomi_remoti[id.to_i] || "utente #{id}" }
+    membri = riga("sl_membri", tabelle).select { |m| m["gruppo_id"].to_i == remoto }.map { |m| m["utente_id"].to_i }
+    p[:solo_altervista] = membri.reject { |id| utenti.key?(id) }.map(&nome_di)
+    p[:fuori_dal_gruppo] = membri.select { |id| utenti.key?(id) && !iscritti.include?(utenti[id]) }.map(&nome_di)
+    p[:completo] = p[:solo_altervista].empty? && p[:fuori_dal_gruppo].empty?
+    p[:avvisi] << "Senza Telegram: #{p[:solo_altervista].join(", ")}. Il gruppo resta anche su Altervista per loro." unless p[:solo_altervista].empty?
+    p[:avvisi] << "Su Altervista ma non nel gruppo Telegram: #{p[:fuori_dal_gruppo].join(", ")}. Il gruppo resta anche su Altervista per loro." unless p[:fuori_dal_gruppo].empty?
     p[:avvisi] << "#{foto} foto non si possono riportare (restano su Altervista)." if foto.positive?
     p[:avvisi] << "#{link} articoli erano link ancora da leggere: restano con l'indirizzo, senza il segno 🔗." if link.positive?
     sconosciuti.each { |nome, n| p[:avvisi] << "#{n} voci di #{nome}, non abbinato a Telegram: attribuite al creatore del gruppo." }
@@ -159,7 +168,12 @@ module PonteRiporto
 
   # Copia di sicurezza coerente del database prima di scrivere; ritorna il percorso.
   def copia_di_sicurezza(percorso = nil)
-    percorso ||= "#{DB_PATH}.prima-riporto-#{Time.now.strftime("%Y%m%d-%H%M%S")}"
+    unless percorso
+      base = "#{DB_PATH}.prima-riporto-#{Time.now.strftime("%Y%m%d-%H%M%S")}"
+      percorso = base
+      numero = 1
+      percorso = "#{base}-#{numero += 1}" while File.exist?(percorso)
+    end
     raise "la copia #{percorso} esiste già" if File.exist?(percorso)
 
     DB.execute("VACUUM INTO ?", [percorso])
@@ -173,6 +187,30 @@ module PonteRiporto
              "  voci di storico (soliti): #{p[:soliti].size}   modelli: #{p[:modelli].size}"]
     righe += p[:avvisi].map { |a| "  ⚠️  #{a}" }
     righe += p[:blocchi].map { |b| "  ⛔ #{b}" }
+    righe << (p[:completo] ? "  Tutti i membri di Altervista sono nel gruppo Telegram: dopo il riporto il gruppo su Altervista si può cancellare (--elimina-remoto)." :
+                             "  Ci sono eccezioni: il gruppo su Altervista NON si cancella; le liste restano separate e le gestisce il creatore.")
     righe.join("\n")
+  end
+
+  # Testo per il creatore del bot: cosa resta da gestire dopo il riporto.
+  def rapporto(p)
+    return "✅ «#{p[:nome]}» è tornato sull'A51 con tutti i suoi membri." if p[:completo]
+
+    ["⚠️ «#{p[:nome]}» è tornato sull'A51, ma resta anche su Altervista.",
+     (p[:solo_altervista].empty? ? nil : "Senza Telegram: #{p[:solo_altervista].join(", ")}."),
+     (p[:fuori_dal_gruppo].empty? ? nil : "Non nel gruppo Telegram: #{p[:fuori_dal_gruppo].join(", ")}."),
+     "Da ora le due liste sono separate: decidi tu come gestirli."].compact.join("\n")
+  end
+
+  # Messaggio privato al creatore (solo su richiesta: --notifica). Ritorna true se Telegram l'ha accettato.
+  def avvisa_creatore(testo)
+    token = DataManager.token_telegram_attivo
+    creatore = Whitelist.get_creator_id
+    return false unless token && creatore
+
+    Net::HTTP.post_form(URI("https://api.telegram.org/bot#{token}/sendMessage"), "chat_id" => creatore.to_s, "text" => testo).is_a?(Net::HTTPSuccess)
+  rescue StandardError => e
+    warn "Avviso non inviato (#{e.class})"
+    false
   end
 end
