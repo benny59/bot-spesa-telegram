@@ -105,6 +105,10 @@ module PonteRiporto
       p[:modelli] << { chiave: chiave, topic_id: liste[m["gruppo_id"].to_i], nome: m["nome"].to_s, voci: voci, creato_da: gruppo["creato_da"] }
     end
 
+    # Chi sta solo su Altervista (nessun abbinamento a Telegram) dopo il ritorno non vede più il gruppo.
+    esclusi = riga("sl_membri", tabelle).select { |m| m["gruppo_id"].to_i == remoto && !utenti.key?(m["utente_id"].to_i) }
+                                          .map { |m| nomi_remoti[m["utente_id"].to_i] || "utente #{m["utente_id"]}" }
+    p[:avvisi] << "Senza Telegram, dopo il ritorno non vedranno più il gruppo: #{esclusi.join(", ")}." unless esclusi.empty?
     p[:avvisi] << "#{foto} foto non si possono riportare (restano su Altervista)." if foto.positive?
     p[:avvisi] << "#{link} articoli erano link ancora da leggere: restano con l'indirizzo, senza il segno 🔗." if link.positive?
     sconosciuti.each { |nome, n| p[:avvisi] << "#{n} voci di #{nome}, non abbinato a Telegram: attribuite al creatore del gruppo." }

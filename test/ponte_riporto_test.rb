@@ -82,6 +82,13 @@ piano = PonteRiporto.piano(48, tabelle.call)
 verifica("blocco: lista «Cucina» senza topic sull'A51", piano[:blocchi].size == 1 && piano[:blocchi][0].include?("Cucina"))
 verifica("con un blocco non si applica", (PonteRiporto.applica(piano) rescue :bloccato) == :bloccato && locali.call.zero?)
 
+# un membro che sta solo su Altervista (nessun abbinamento a Telegram) va segnalato
+con_ospite = tabelle.call
+con_ospite["sl_utenti"] << { "id" => "999", "nome" => "Ospite" }
+con_ospite["sl_membri"] << { "gruppo_id" => remoto.to_s, "utente_id" => "999", "in_pausa" => "0" }
+verifica("avviso: chi non ha Telegram perde il gruppo", PonteRiporto.piano(48, con_ospite)[:avvisi].any? { |a| a.include?("Ospite") && a.include?("non vedranno") })
+verifica("nessun avviso se tutti i membri sono abbinati", PonteRiporto.piano(48, tabelle.call)[:avvisi].none? { |a| a.include?("non vedranno") })
+
 DB.execute("INSERT INTO topics (chat_id, topic_id, nome) VALUES (?, 7, 'cucina')", [CHAT])
 piano = PonteRiporto.piano(48, tabelle.call)
 verifica("nessun blocco col topic omonimo", piano[:blocchi].empty? && piano[:liste].values.sort == [0, 7])
