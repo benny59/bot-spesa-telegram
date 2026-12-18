@@ -1158,7 +1158,7 @@ object ApiClient {
     }
 
     /** Valida il PIN e restituisce user_id + first_name, o null se non valido. */
-    data class CollegaResult(val userId: Int, val firstName: String)
+    data class CollegaResult(val userId: Int, val firstName: String, val token: String? = null)
     fun collegaPin(pin: String): CollegaResult? {
         val payload = gson.toJson(mapOf("pin" to pin))
         val req = Request.Builder()
@@ -1174,6 +1174,25 @@ object ApiClient {
         val map: Map<String, Any> = gson.fromJson(resp.body!!.string(), object : TypeToken<Map<String, Any>>() {}.type)
         val uid = (map["user_id"] as? Double)?.toInt() ?: return null
         val name = map["first_name"] as? String ?: ""
-        return CollegaResult(uid, name)
+        return CollegaResult(uid, name, (map["api_token"] as? String)?.takeIf { it.startsWith(PREFISSO_PERSONALE) })
+    }
+
+    const val PREFISSO_PERSONALE = "spt_"
+
+    /**
+     * Scambia il token unico con uno personale di questo dispositivo. Ritorna il nuovo token,
+     * o null se il server non lo offre (versione vecchia, errore, rete): in quel caso non cambia nulla.
+     */
+    fun scambiaTokenPersonale(userId: Int): String? {
+        val payload = gson.toJson(mapOf("user_id" to userId, "dispositivo" to "App Android"))
+        val req = Request.Builder().url("$baseUrl/token/personale")
+            .post(payload.toRequestBody(JSON_TYPE)).auth().build()
+        return runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val map: Map<String, Any> = gson.fromJson(resp.body!!.string(), object : TypeToken<Map<String, Any>>() {}.type)
+                (map["api_token"] as? String)?.takeIf { it.startsWith(PREFISSO_PERSONALE) }
+            }
+        }.getOrNull()
     }
 }

@@ -267,7 +267,22 @@
       await originale(new URL('api.php', light.url), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': light.token }, body: JSON.stringify({ azione: 'iniziali', iniziali: io.initials }) });
     }
   }
-  allineaIniziali().catch(() => {});  // un server spento: si riprova alla prossima apertura
+  // Chi ha ancora il token unico (uguale per tutti) ne riceve uno personale, valido solo per questo dispositivo.
+  // Se il server non lo offre o non risponde, resta quello di prima: si riprova alla prossima apertura.
+  async function personalizzaToken() {
+    const f = fonti.find((x) => x.tipo === 'bot' && x.token && x.token !== '-' && !x.token.startsWith('spt_') && x.userId);
+    if (!f) return;
+    const res = await originale(new URL('/token/personale', f.url || location.origin), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token}` },
+      body: JSON.stringify({ user_id: f.userId, dispositivo: 'PWA' }),
+      cache: 'no-store'
+    });
+    if (!res.ok) return;
+    const nuovo = (await res.json().catch(() => ({}))).api_token;
+    if (typeof nuovo === 'string' && nuovo.startsWith('spt_')) { f.token = nuovo; salva(); }
+  }
+  personalizzaToken().catch(() => {}).then(allineaIniziali).catch(() => {});
 
   // ---- interfaccia per il resto della PWA ----
   window.Fonti = {

@@ -338,15 +338,15 @@ class MainActivity : AppCompatActivity() {
 
         aggiornaNomeUtente()
         // Chi usava l'indirizzo Tailscale passa al nome pubblico (se risponde) prima del primo caricamento.
-        if (MigrazioneIndirizzo.daMigrare(prefs.getString("api_url", null))) {
-            migrando = true
-            lifecycleScope.launch {
+        // Poi il token unico diventa personale (in silenzio; se non riesce resta quello di prima).
+        migrando = true
+        lifecycleScope.launch {
+            if (MigrazioneIndirizzo.daMigrare(prefs.getString("api_url", null))) {
                 val cambiato = withContext(Dispatchers.IO) { MigrazioneIndirizzo.esegui(prefs) }
-                migrando = false
                 if (cambiato) Toast.makeText(this@MainActivity, R.string.indirizzo_migrato, Toast.LENGTH_LONG).show()
-                avvioIniziale(prefs)
             }
-        } else {
+            withContext(Dispatchers.IO) { runCatching { MigrazioneToken.esegui(prefs) } }
+            migrando = false
             avvioIniziale(prefs)
         }
 
@@ -1329,10 +1329,15 @@ class MainActivity : AppCompatActivity() {
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                     result.onSuccess { r ->
                         if (r != null) {
-                            prefs().edit()
+                            val editor = prefs().edit()
                                 .putInt("user_id", r.userId)
                                 .putString("user_first_name", r.firstName)
-                                .apply()
+                            // Il collegamento col PIN dà un token personale di questo dispositivo
+                            if (r.token != null) editor.putString("api_token", r.token)
+                            editor.apply()
+                            if (r.token != null) {
+                                ApiClient.configure(prefs().getString("api_url", "") ?: "", r.token)
+                            }
                             aggiornaNomeUtente()
                             Toast.makeText(this@MainActivity, "\u2713 Benvenuto, ${r.firstName}!", Toast.LENGTH_LONG).show()
                             dlg.dismiss()
