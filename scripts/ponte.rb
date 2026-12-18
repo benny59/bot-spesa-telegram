@@ -7,7 +7,11 @@
 #   ruby scripts/ponte.rb abbina <id_telegram> <id_altervista|nuovo> <gruppo_altervista>
 #   ruby scripts/ponte.rb collega <gruppo_a51> <gruppo_altervista>    da quel momento il gruppo vive là
 #   ruby scripts/ponte.rb scollega <gruppo_a51>                       torna locale
+#   ruby scripts/ponte.rb riporta <gruppo_a51> [--esegui] [--scollega]
+#                                                     percorso inverso: porta sull'A51 articoli, storico e modelli del gruppo
+#                                                     (senza --esegui è solo una prova a secco; --scollega lo rende locale)
 require_relative "../models/ponte"
+require_relative "../models/ponte_riporto"
 
 module PonteComandi
   module_function
@@ -71,6 +75,19 @@ module PonteComandi
     puts "Membri non ancora abbinati: #{senza.map { |r| r["first_name"] }.join(", ")}" unless senza.empty?
   end
 
+  # Percorso inverso: dopo il sì dell'utente (--esegui) scrive, con copia di sicurezza e in una sola transazione.
+  def riporta(locale, esegui: false, scollega: false, client: gestore)
+    piano = PonteRiporto.piano(locale, client.esporta["tabelle"])
+    puts PonteRiporto.descrivi(piano)
+    return puts("\nProva a secco: non ho scritto niente. Per eseguire aggiungi --esegui.") unless esegui
+
+    abort "\nNon si può procedere: risolvi i punti segnati con ⛔." unless piano[:blocchi].empty?
+    puts "\nCopia di sicurezza: #{PonteRiporto.copia_di_sicurezza}"
+    esito = PonteRiporto.applica(piano, scollega: scollega)
+    puts "Riportati: #{esito[:articoli]} articoli, #{esito[:soliti]} voci di storico, #{esito[:modelli]} modelli."
+    puts(esito[:scollegato] ? "Il gruppo #{locale} ora è locale." : "Il gruppo è ancora collegato: per renderlo locale rilancia con --scollega (o usa «scollega»).")
+  end
+
   def scollega(locale)
     DB.execute("DELETE FROM ponte_gruppi WHERE gruppo_id = ?", [locale])
     puts "Il gruppo #{locale} è di nuovo locale."
@@ -82,10 +99,14 @@ module PonteComandi
     in ["abbina", utente, chi, gruppo] then abbina(Integer(utente), chi, Integer(gruppo))
     in ["collega", locale, remoto] then collega(Integer(locale), Integer(remoto))
     in ["scollega", locale] then scollega(Integer(locale))
+    in ["riporta", locale, *opzioni] if (opzioni - %w[--esegui --scollega]).empty?
+      riporta(Integer(locale), esegui: opzioni.include?("--esegui"), scollega: opzioni.include?("--scollega"))
     else abort File.read(__FILE__)[/^# Gestisce.*?(?=^require)/m].gsub(/^# ?/, "")
     end
   rescue AltervistaClient::Errore => e
     abort "Altervista: #{e.message}"
+  rescue Ponte::Errore => e
+    abort e.message
   end
 end
 
