@@ -75,8 +75,10 @@
     const azione = (percorso, corpo, conLink) => chiama(percorso, corpo).then((r) => { disegna(dialogo).catch(() => {}); if (conLink) mostraLink(r); }).catch((e) => avvisa(e.message));
     const nuovoLink = (g, o) => azione('/ospiti', { gruppo_id: g.id, nome: o.nome }, true);
     const elimina = (o) => { if (confirm(`Eliminare ${o.nome}? Perde l'accesso e i dispositivi collegati; gli articoli già inseriti restano.`)) azione('/ospiti/elimina', { ospite_id: o.user_id }); };
+    const tutti = [...new Map([...dati.gruppi.flatMap((g) => g.ospiti), ...dati.in_pausa].map((o) => [o.user_id, o])).values()];
     const tipo = (o) => (o.reale ? 'ID Telegram' : 'senza Telegram');
     const blocchi = dati.gruppi.map((g) => {
+      const altri = tutti.filter((o) => !g.ospiti.some((x) => x.user_id === o.user_id));
       const nome = el('input', { placeholder: 'Nome della persona', maxlength: '30' });
       const id = el('input', { placeholder: 'ID Telegram (facoltativo)', inputmode: 'numeric', pattern: '[0-9]*' });
       return el('div', { class: 'gestione-blocco' },
@@ -86,14 +88,14 @@
           bottone('🔗 Nuovo link', () => nuovoLink(g, o)),
           bottone('⏸ Pausa', () => azione('/ospiti/pausa', { gruppo_id: g.id, nome: o.nome })),
           bottone('🗑', () => elimina(o)))) : el('p', { class: 'muted' }, 'Nessun ospite in questo gruppo.'),
-        dati.in_pausa.length ? el('div', { class: 'gestione-riga' },
-          el('select', { onchange: (e) => { if (e.target.value) nome.value = e.target.value; } },
-            el('option', { value: '' }, 'Riammetti chi è in pausa…'), dati.in_pausa.map((o) => el('option', { value: o.nome }, o.nome)))) : null,
+        altri.length ? [el('p', { class: 'muted' }, 'Ospiti non in questo gruppo:'), altri.map((o) => el('div', { class: 'gestione-riga' },
+          el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, `· ${tipo(o)}`)),
+          bottone('➕ Aggiungi qui', () => azione('/ospiti', { gruppo_id: g.id, nome: o.nome }, true))))] : null,
         el('div', { class: 'gestione-riga' }, nome, id),
         el('div', { class: 'gestione-riga' },
           bottone('✉️ Aggiungi', () => { if (nome.value.trim()) azione('/ospiti', { gruppo_id: g.id, nome: nome.value, telegram_id: id.value.trim() }, true); }, 'primary')));
     });
-    const inPausa = dati.in_pausa.length ? [el('div', { class: 'gestione-blocco' }, el('h4', {}, 'In pausa (senza gruppo)'),
+    const inPausa = dati.in_pausa.length ? [el('div', { class: 'gestione-blocco' }, el('h4', {}, 'Senza gruppo (in pausa o appena registrati)'),
       dati.in_pausa.map((o) => el('div', { class: 'gestione-riga' }, el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, `· ${tipo(o)}`)), bottone('🗑', () => elimina(o)))))] : [];
     dialogo.querySelector('.ospiti-corpo').replaceChildren(...blocchi, ...inPausa);
   }
@@ -101,7 +103,7 @@
   window.apriOspiti = async () => {
     const corpo = el('div', { class: 'ospiti-corpo' }, el('p', { class: 'muted' }, 'Caricamento…'));
     const d = finestra('dlg-ospiti', '👥 Ospiti senza Telegram', el('div', {},
-      el('p', { class: 'muted' }, 'Persone che usano l\'app o la PWA senza stare nel gruppo Telegram. L\'ID Telegram è facoltativo: lo ottieni in chat privata col bot con /ospite (tasto "Scegli la persona"). Senza ID la persona non ha Telegram. In pausa non vedono più il gruppo.'), corpo));
+      el('p', { class: 'muted' }, 'Persone che usano l\'app o la PWA senza stare nel gruppo Telegram. L\'ID Telegram è facoltativo: con /ospite in chat privata col bot (tasto "Scegli la persona") la registri senza dover copiare l\'ID. Senza ID la persona non ha Telegram. In pausa non vedono più il gruppo.'), corpo));
     try { await disegna(d); } catch (e) { d.close(); avvisa(e.message); }
   };
 })();

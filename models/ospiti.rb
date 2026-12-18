@@ -93,6 +93,33 @@ module Ospiti
     { user_id: id, nome: nome, nuovo: nuovo, pin: PwaLink.crea_pin(id, nome, valido_minuti: VALIDITA_PIN) }
   end
 
+  # Nome adatto a un ospite ricavato da quello che Telegram condivide (senza emoji e simboli); mai vuoto.
+  def nome_da_telegram(nome, cognome, telegram_id)
+    pulito = "#{nome} #{cognome}".gsub(/[^\p{L}\p{N} .'-]/, "").squeeze(" ").strip[0, 30].to_s.strip
+    pulito.empty? ? "Ospite #{telegram_id.to_s[-4..]}" : pulito
+  end
+
+  # Registra una persona (id Telegram vero) tra gli utenti conosciuti, SENZA gruppo: il Creatore la assegna poi dalla PWA.
+  # Ritorna { user_id:, nome:, nuovo: } (nuovo false se era già un ospite).
+  def registra(nome, telegram_id, creato_da)
+    id = id_telegram(telegram_id) or raise Errore, "Manca l'id Telegram."
+    return { user_id: id, nome: DB.get_first_value("SELECT nome FROM ospiti WHERE user_id = ?", [id]), nuovo: false } if ospite?(id)
+
+    raise Errore, "L'id #{id} è già un utente del bot: non serve registrarlo come ospite." if DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = ?", [id])
+
+    nome = pulisci(nome)
+    if trova(nome) || DB.get_first_value("SELECT 1 FROM user_names WHERE LOWER(first_name) = LOWER(?)", [nome])
+      raise Errore, "C'è già una persona che si chiama #{nome}: inseriscila dalla PWA con un nome diverso (menu → Ospiti, con il suo ID #{id})."
+    end
+
+    DB.transaction do
+      Whitelist.add_user(id, nil, nome)
+      Whitelist.ensure_user_name(id, nome)
+      DB.execute("INSERT INTO ospiti (user_id, nome, creato_da, reale) VALUES (?, ?, ?, 1)", [id, nome, creato_da])
+    end
+    { user_id: id, nome: nome, nuovo: true }
+  end
+
   # Pausa: l'ospite non vede più il gruppo (la sua app e gli altri gruppi restano com'erano). Ritorna true se c'era.
   def metti_in_pausa(nome, gruppo_id)
     id = trova(pulisci(nome)) or raise Errore, "Non trovo un ospite che si chiama #{nome.to_s.strip}."

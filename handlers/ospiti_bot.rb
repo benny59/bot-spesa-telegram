@@ -45,25 +45,33 @@ module OspitiBot
   def scegli_contatto(bot, c_id)
     tasto = Telegram::Bot::Types::KeyboardButton.new(
       text: "👤 Scegli la persona",
-      request_users: Telegram::Bot::Types::KeyboardButtonRequestUsers.new(request_id: 1, user_is_bot: false, max_quantity: 1)
+      request_users: Telegram::Bot::Types::KeyboardButtonRequestUsers.new(request_id: 1, user_is_bot: false, max_quantity: 1, request_name: true)
     )
     bot.api.send_message(
       chat_id: c_id,
-      text: "Scegli la persona dalla rubrica: ti dico il suo ID Telegram, da incollare nella PWA rossa (menu → Ospiti → campo ID).",
+      text: "Scegli la persona dalla rubrica: la registro come ospite, poi la assegni ai gruppi dalla PWA rossa (menu → Ospiti).",
       reply_markup: Telegram::Bot::Types::ReplyKeyboardMarkup.new(keyboard: [[tasto]], resize_keyboard: true, one_time_keyboard: true)
     )
   end
 
   # Risposta al tasto di scegli_contatto (messaggio users_shared): solo il Creatore, solo in privato.
+  # Registra la persona tra gli utenti conosciuti (senza gruppo): i gruppi si assegnano dalla PWA.
   def id_condiviso(bot, msg)
     return unless Whitelist.is_creator?(msg.from.id)
 
     righe = msg.users_shared.users.map do |u|
-      nome = [u.first_name, u.last_name].compact.join(" ")
-      "• <b>#{esc(nome.empty? ? "(senza nome)" : nome)}</b>: <code>#{u.user_id}</code>"
+      nome = Ospiti.nome_da_telegram(u.first_name, u.last_name, u.user_id)
+      esito = Ospiti.registra(nome, u.user_id, msg.from.id)
+      if esito[:nuovo]
+        "✅ <b>#{esc(esito[:nome])}</b> registrata come ospite (ID <code>#{u.user_id}</code>)"
+      else
+        "ℹ️ <b>#{esc(esito[:nome])}</b> era già tra gli ospiti (ID <code>#{u.user_id}</code>)"
+      end
+    rescue Ospiti::Errore => e
+      "⚠️ #{esc(e.message)}"
     end
     bot.api.send_message(chat_id: msg.chat.id, parse_mode: "HTML", reply_markup: Telegram::Bot::Types::ReplyKeyboardRemove.new(remove_keyboard: true),
-                         text: "#{righe.join("\n")}\n\nTocca l'ID per copiarlo e incollalo nella PWA rossa (menu → Ospiti).")
+                         text: "#{righe.join("\n")}\n\nOra assegnala a un gruppo dalla PWA rossa (menu → Ospiti): lì crei il link da girarle e la metti in pausa quando serve.")
   end
 
   def aggiungi(bot, rispondi, context, gruppo, u_id, nome)

@@ -121,8 +121,16 @@ Dir.mktmpdir("ospiti-test") do |directory|
     tasto = bot.api.inviati.last[:reply_markup]&.keyboard&.flatten&.first
     verifica("in privato senza nome: tasto per scegliere la persona", tasto&.request_users)
     bot.api.inviati.clear
-    OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 11), chat: OpenStruct.new(id: 11), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 555_000_111, first_name: "Elena", last_name: nil)])))
-    verifica("il bot risponde con l'id", bot.api.inviati.last[:text].include?("<code>555000111</code>") && bot.api.inviati.last[:text].include?("Elena"))
+    OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 11), chat: OpenStruct.new(id: 11), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 555_000_111, first_name: "Elena", last_name: "Rossi 🎉")])))
+    elena = 555_000_111
+    verifica("il bot la registra e risponde", bot.api.inviati.last[:text].include?("Elena Rossi") && bot.api.inviati.last[:text].include?("<code>555000111</code>"))
+    verifica("ospite reale, in whitelist, senza gruppo", DB.get_first_value("SELECT reale FROM ospiti WHERE user_id = ?", [elena]) == 1 &&
+                                                        !DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = ?", [elena]).nil? &&
+                                                        DB.get_first_value("SELECT COUNT(*) FROM memberships WHERE user_id = ?", [elena]).zero?)
+    bot.api.inviati.clear
+    OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 11), chat: OpenStruct.new(id: 11), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 555_000_111, first_name: "Elena", last_name: "Rossi")])))
+    verifica("già registrata: nessun doppione", bot.api.inviati.last[:text].include?("già tra gli ospiti") && DB.get_first_value("SELECT COUNT(*) FROM ospiti WHERE user_id = ?", [elena]) == 1)
+    verifica("nome senza caratteri validi: ripiego", Ospiti.nome_da_telegram("🎉", nil, 123_456_789) == "Ospite 6789")
     bot.api.inviati.clear
     OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 22), chat: OpenStruct.new(id: 22), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 1, first_name: "X")])))
     verifica("l'id lo vede solo il Creatore", bot.api.inviati.empty?)
