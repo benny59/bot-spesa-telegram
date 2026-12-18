@@ -37,7 +37,7 @@ module Ospiti
   def nuovo_id
     ultimo = DB.get_first_value(
       "SELECT MAX(id) FROM (SELECT user_id AS id FROM ospiti UNION ALL SELECT user_id FROM whitelist UNION ALL SELECT user_id FROM user_names)
-       WHERE id >= ?", [PRIMO_ID]
+       WHERE id BETWEEN ? AND ?", [PRIMO_ID, ULTIMO_ID] # gli id Telegram reali oltre 2^31 (es. 6149752672) non contano
     )
     id = (ultimo || PRIMO_ID - 1) + 1
     raise Errore, "Id per gli ospiti esauriti." if id > ULTIMO_ID

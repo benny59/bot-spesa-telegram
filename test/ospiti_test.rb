@@ -119,6 +119,9 @@ Dir.mktmpdir("ospiti-test") do |directory|
     OspitiBot.comando(bot, contesto.call(true), messaggio.call(11, -1001), "ospite", "<b>")
     verifica("nome non valido: messaggio chiaro", bot.api.inviati.last[:text].include?("Il nome può avere"))
 
+    DB.execute("INSERT INTO whitelist (user_id, added_at) VALUES (6149752672, '2026-02-23 00:00:00')")
+    verifica("un id Telegram oltre 2^31 non esaurisce gli id degli ospiti", Ospiti.nuovo_id.between?(Ospiti::PRIMO_ID, Ospiti::ULTIMO_ID))
+
     puts "ospiti_test: ok"
   end
 end
