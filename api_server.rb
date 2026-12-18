@@ -1639,6 +1639,49 @@ def richiedi_creator!(user_id)
   halt 403, { error: 'Solo il Creatore può eseguire questa operazione' }.to_json unless Whitelist.is_creator?(user_id)
 end
 
+# --- Ospiti (persone senza Telegram) dei gruppi dell'A51: stesso lavoro di /ospite, /pausa, /ospiti ---
+get '/ospiti' do
+  user_id = params[:user_id]&.to_i
+  halt 400, { error: 'user_id mancante' }.to_json unless user_id && user_id != 0
+  richiedi_creator!(user_id)
+  ospiti = Ospiti.elenco
+  DB.execute("SELECT id, nome FROM gruppi ORDER BY nome").map do |g|
+    { id: g['id'], nome: g['nome'],
+      ospiti: ospiti.select { |o| o[:gruppi_id].include?(g['id']) }.map { |o| o.slice(:user_id, :nome, :dispositivi, :ultimo_uso) } }
+  end.then { |gruppi| { gruppi: gruppi, in_pausa: ospiti.select { |o| o[:gruppi_id].empty? }.map { |o| o.slice(:user_id, :nome) } }.to_json }
+end
+
+# Aggiunge o riammette un ospite e prepara link + PIN da girargli
+post '/ospiti' do
+  corpo = JSON.parse(request.body.read) rescue {}
+  user_id = corpo['user_id'].to_i
+  halt 400, { error: 'user_id mancante' }.to_json if user_id.zero?
+  richiedi_creator!(user_id)
+  begin
+    esito = Ospiti.aggiungi(corpo['nome'], corpo['gruppo_id'].to_i, user_id)
+  rescue Ospiti::Errore => e
+    halt 422, { error: e.message }.to_json
+  end
+  base = PwaLink.base
+  halt 500, { error: 'Indirizzo della PWA non configurato: ospite aggiunto, ma senza link.' }.to_json unless base
+  { user_id: esito[:user_id], nome: esito[:nome], nuovo: esito[:nuovo], pin: esito[:pin],
+    link: "#{base}#pin=#{esito[:pin]}", minuti: Ospiti::VALIDITA_PIN,
+    messaggio: PwaLink.messaggio_ospite(base, esito[:pin], esito[:nome], minuti: Ospiti::VALIDITA_PIN) }.to_json
+end
+
+# Pausa: l'ospite non vede più il gruppo
+post '/ospiti/pausa' do
+  corpo = JSON.parse(request.body.read) rescue {}
+  user_id = corpo['user_id'].to_i
+  halt 400, { error: 'user_id mancante' }.to_json if user_id.zero?
+  richiedi_creator!(user_id)
+  begin
+    { ok: Ospiti.metti_in_pausa(corpo['nome'], corpo['gruppo_id'].to_i) }.to_json
+  rescue Ospiti::Errore => e
+    halt 422, { error: e.message }.to_json
+  end
+end
+
 # Lista richieste di accesso in sospeso
 get '/admin/pending' do
   user_id = params[:user_id]&.to_i

@@ -85,7 +85,7 @@ module Ospiti
       next if gruppo_id && gruppi.none? { |g| g["id"] == gruppo_id }
 
       dispositivi = DB.execute("SELECT ultimo_uso FROM api_tokens WHERE user_id = ? AND revocato = 0", [o["user_id"]])
-      { user_id: o["user_id"], nome: o["nome"], gruppi: gruppi.map { |g| g["nome"] },
+      { user_id: o["user_id"], nome: o["nome"], gruppi: gruppi.map { |g| g["nome"] }, gruppi_id: gruppi.map { |g| g["id"] },
         dispositivi: dispositivi.size, ultimo_uso: dispositivi.map { |d| d["ultimo_uso"].to_s }.max.to_s }
     end
   end

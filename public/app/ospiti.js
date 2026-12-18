@@ -1,0 +1,91 @@
+'use strict';
+// Menu → Ospiti: il creatore aggiunge ai gruppi dell'A51 persone senza Telegram, le mette in pausa o le riammette.
+// Parla con l'API del bot (token personale). Il server rifiuta comunque chi non è creatore.
+(() => {
+  const bot = () => Fonti.bot();
+  let creatore = null;
+
+  async function chiama(percorso, corpo) {
+    const f = bot();
+    const url = corpo ? percorso : `${percorso}?user_id=${encodeURIComponent(f.userId)}`;
+    const r = await fetch(url, { method: corpo ? 'POST' : 'GET', cache: 'no-store',
+      headers: { Authorization: `Bearer ${f.token}`, ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
+      body: corpo ? JSON.stringify({ user_id: f.userId, ...corpo }) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `Errore ${r.status}`);
+    return d;
+  }
+
+  /** Vero se l'utente collegato all'A51 è il creatore (chiede /me una volta sola). */
+  window.ospitiDisponibili = async () => {
+    const f = bot();
+    if (!f || !f.token || !f.userId) return false;
+    if (creatore === null) {
+      try { creatore = Boolean((await chiama('/me')).is_creator); } catch { return false; }
+    }
+    return creatore;
+  };
+
+  function el(tag, attributi = {}, ...figli) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attributi)) {
+      if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'class') n.className = v;
+      else if (k === 'value') n.value = v;
+      else if (v !== false && v !== null) n.setAttribute(k, v);
+    }
+    n.append(...figli.flat().filter((f) => f !== null && f !== false && f !== undefined));
+    return n;
+  }
+  const bottone = (testo, azione, classe = '') => el('button', { type: 'button', class: classe, onclick: azione }, testo);
+  const avvisa = (t) => { const x = document.querySelector('#toast'); if (x) { x.textContent = t; x.hidden = false; setTimeout(() => { x.hidden = true; }, 3000); } };
+
+  function finestra(id, titolo, contenuto) {
+    const viejo = document.getElementById(id); if (viejo) viejo.remove();
+    const d = el('dialog', { id },
+      el('div', { class: 'foto-head' }, el('h3', {}, titolo),
+        el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Chiudi', onclick: () => d.close() }, '✕')),
+      contenuto);
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d);
+    d.showModal();
+    return d;
+  }
+
+  function mostraLink(r) {
+    const campo = el('input', { value: r.link, readonly: '', onfocus: (e) => e.target.select() });
+    finestra('dlg-ospite-link', `Link per ${r.nome}`, el('div', {},
+      el('p', { class: 'muted' }, `Vale ${r.minuti} minuti, una volta sola. Il codice da solo è ${r.pin}.`), campo,
+      el('div', { class: 'gestione-riga' },
+        navigator.share ? bottone('Condividi', () => navigator.share({ text: r.messaggio }).catch(() => {}), 'primary') : null,
+        bottone('Copia il messaggio', () => navigator.clipboard.writeText(r.messaggio).then(() => avvisa('Copiato'), () => campo.select())))));
+  }
+
+  async function disegna(dialogo) {
+    const dati = await chiama('/ospiti');
+    const azione = (percorso, corpo, conLink) => chiama(percorso, corpo).then((r) => { disegna(dialogo).catch(() => {}); if (conLink) mostraLink(r); }).catch((e) => avvisa(e.message));
+    const nuovoLink = (g, o) => azione('/ospiti', { gruppo_id: g.id, nome: o.nome }, true);
+    const blocchi = dati.gruppi.map((g) => {
+      const nome = el('input', { placeholder: 'Nome della persona', maxlength: '30' });
+      return el('div', { class: 'gestione-blocco' },
+        el('h4', {}, g.nome),
+        g.ospiti.length ? g.ospiti.map((o) => el('div', { class: 'gestione-riga' },
+          el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, o.dispositivi ? '· app collegata' : '· app non ancora collegata')),
+          bottone('🔗 Nuovo link', () => nuovoLink(g, o)),
+          bottone('⏸ Pausa', () => azione('/ospiti/pausa', { gruppo_id: g.id, nome: o.nome })))) : el('p', { class: 'muted' }, 'Nessun ospite in questo gruppo.'),
+        dati.in_pausa.length ? el('div', { class: 'gestione-riga' },
+          el('select', { onchange: (e) => { if (e.target.value) nome.value = e.target.value; } },
+            el('option', { value: '' }, 'Riammetti chi è in pausa…'), dati.in_pausa.map((o) => el('option', { value: o.nome }, o.nome)))) : null,
+        el('div', { class: 'gestione-riga' }, nome,
+          bottone('✉️ Aggiungi', () => { if (nome.value.trim()) azione('/ospiti', { gruppo_id: g.id, nome: nome.value }, true); }, 'primary')));
+    });
+    dialogo.querySelector('.ospiti-corpo').replaceChildren(...blocchi);
+  }
+
+  window.apriOspiti = async () => {
+    const corpo = el('div', { class: 'ospiti-corpo' }, el('p', { class: 'muted' }, 'Caricamento…'));
+    const d = finestra('dlg-ospiti', '👥 Ospiti senza Telegram', el('div', {},
+      el('p', { class: 'muted' }, 'Persone che usano solo l\'app o la PWA, senza Telegram. In pausa non vedono più il gruppo; poi le riammetti con un nuovo link.'), corpo));
+    try { await disegna(d); } catch (e) { d.close(); avvisa(e.message); }
+  };
+})();

@@ -2354,6 +2354,8 @@ $('#btn-menu').addEventListener('click', () => {
   $('#menu-install').hidden = !state.installPrompt && !isIos();
   $('#menu-select').hidden = Boolean(state.sel.vista) || Boolean(state.selezione); // solo articoli della stessa lista
   $('#menu-gestione').hidden = !Fonti.light()?.gestore;
+  $('#menu-ospiti').hidden = true;
+  window.ospitiDisponibili?.().then((si) => { $('#menu-ospiti').hidden = !si; });
   $('#menu-satispay').hidden = !linkSatispay();
   $('#menu-yuka').hidden = !linkYuka();
   $('#dlg-menu').showModal();
@@ -2368,6 +2370,8 @@ $('#dlg-menu').addEventListener('close', async () => {
     window.apriServer?.();
   } else if (action === 'gestione') {
     window.apriGestione?.();
+  } else if (action === 'ospiti') {
+    window.apriOspiti?.();
   } else if (action === 'yuka') {
     location.href = linkYuka();
   } else if (action === 'satispay') {
