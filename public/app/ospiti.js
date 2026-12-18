@@ -38,7 +38,16 @@
     return n;
   }
   const bottone = (testo, azione, classe = '') => el('button', { type: 'button', class: classe, onclick: azione }, testo);
-  const avvisa = (t) => { const x = document.querySelector('#toast'); if (x) { x.textContent = t; x.hidden = false; setTimeout(() => { x.hidden = true; }, 3000); } };
+  // Il toast della pagina resta sotto la finestra modale: l'avviso va scritto dentro la finestra aperta.
+  const avvisa = (t) => {
+    const aperte = document.querySelectorAll('dialog[open]');
+    const d = aperte[aperte.length - 1];
+    if (!d) return;
+    let p = d.querySelector('.ospiti-avviso');
+    if (!p) { p = document.createElement('p'); p.className = 'ospiti-avviso'; p.setAttribute('role', 'alert'); p.style.cssText = 'color:#b00020;font-weight:600;margin:8px 0'; d.insertBefore(p, d.children[1] || null); }
+    p.textContent = t;
+    clearTimeout(p._t); p._t = setTimeout(() => p.remove(), 6000);
+  };
 
   function finestra(id, titolo, contenuto) {
     const viejo = document.getElementById(id); if (viejo) viejo.remove();
