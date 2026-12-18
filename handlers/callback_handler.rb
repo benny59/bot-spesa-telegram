@@ -1,5 +1,6 @@
 # handlers/callback_handler.rb
 require_relative "ponte_bot"
+require_relative "dispositivi_bot"
 require_relative "storico_manager"
 require_relative "photo_album"
 require_relative "../models/carte_fedelta"
@@ -55,6 +56,7 @@ class CallbackHandler
       puts "[CALLBACK] 🖱️ Ricevuto: '#{data}' da #{user_name}"
 
       return if PonteBot.callback(bot, callback, context)
+      return if DispositiviBot.callback(bot, callback)
 
       case data
       # In CallbackHandler (o nel blocco case del callback in bot_spesa.rb)

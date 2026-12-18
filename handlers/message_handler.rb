@@ -10,6 +10,7 @@ require_relative "../models/lista_modello"
 require_relative "./storico_manager"
 require_relative "./lista_pdf"
 require_relative "../models/pwa_link"
+require_relative "dispositivi_bot"
 require_relative "../scripts/altervista"
 require_relative "ponte_bot"
 require_relative "../db"
@@ -359,6 +360,8 @@ when "/setup_pin"
         text: "🔗 *Codice collegamento app*\n\n`#{pin}`\n\nInseriscilo nell'app entro 10 minuti.\n_Ogni volta che usi /collegaapp il codice precedente viene invalidato._",
         parse_mode: "Markdown"
       )
+    when %r{^/dispositivi(?:@\w+)?(?:\s+(\w+))?$}
+      DispositiviBot.comando(bot, u_id, $1)
     when %r{^/pwa(?:@\w+)?$}
       # Autoinvito alla PWA: chi arriva qui ha già superato la whitelist. Il link va sempre in privato.
       base = PwaLink.base
