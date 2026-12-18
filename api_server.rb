@@ -155,9 +155,16 @@ def api_tokens_compatibili
   valori.reject(&:empty?).uniq
 end
 
+# Richiesta fatta da questo stesso telefono (non da Internet né dalla LAN). REMOTE_ADDR e non X-Forwarded-For:
+# quest'ultimo lo scrive chiunque.
+def richiesta_locale?
+  %w[127.0.0.1 ::1 ::ffff:127.0.0.1].include?(request.env['REMOTE_ADDR'].to_s)
+end
+
 before do
   content_type :json
   next if request.path_info == '/collega'  # bootstrap: nessun token richiesto
+  next if request.path_info.start_with?('/cron/') && richiesta_locale?  # cron dell'A51 (run_cronoscopetta.sh): niente token
   next if request.path_info.start_with?('/me')  # recupero nome utente
   next if request.path_info == '/app' || request.path_info.start_with?('/app/')  # PWA statica
 
@@ -1129,7 +1136,8 @@ end
 
 # Rotta specifica PRIMA di quella parametrica per evitare conflitti
 post '/cron/cronoscopetta' do
-  halt 401, { error: 'Unauthorized' }.to_json unless request.env['HTTP_AUTHORIZATION'] == "Bearer #{api_token}"
+  # Solo dall'A51 stesso: nessun token da custodire nello script, e da fuori non si può far scattare.
+  halt 401, { error: 'Unauthorized' }.to_json unless richiesta_locale?
 
   eseguiti = esegui_cronoscopetta
   { ok: true, eseguiti: eseguiti, trigger: 'cronoscopetta' }.to_json

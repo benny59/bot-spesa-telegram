@@ -88,6 +88,21 @@ Dir.mktmpdir("api-token-test") do |directory|
     DB.execute("DELETE FROM whitelist WHERE user_id = 8")
     verifica("utente rimosso: token morto", ApiToken.risolvi(dati["api_token"]).nil?)
 
+    # Cronoscopetta: solo da loopback, senza token; da fuori mai (nemmeno col token condiviso o X-Forwarded-For)
+    DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('api_token', 'unico-vecchio')")
+    cron = lambda do |ip, token: nil, inoltrato: nil|
+      env = { "REMOTE_ADDR" => ip }
+      env["HTTP_AUTHORIZATION"] = "Bearer #{token}" if token
+      env["HTTP_X_FORWARDED_FOR"] = inoltrato if inoltrato
+      app.request("POST", "/cron/cronoscopetta", env)
+    end
+    verifica("cron da loopback senza token", cron.call("127.0.0.1").status == 200)
+    verifica("cron da loopback IPv6", cron.call("::1").status == 200)
+    verifica("cron da rete senza token", cron.call("192.168.8.2").status == 401)
+    verifica("cron da rete col token condiviso", cron.call("192.168.8.2", token: "unico-vecchio").status == 401)
+    verifica("cron da rete con X-Forwarded-For finto", cron.call("203.0.113.9", inoltrato: "127.0.0.1").status == 401)
+    verifica("loopback non apre le altre rotte", app.request("GET", "/ping", "REMOTE_ADDR" => "127.0.0.1").status == 401)
+
     # Auth spenta (nessun token configurato): come prima
     DB.execute("DELETE FROM config WHERE key IN ('api_token','token','token_dev')")
     verifica("auth spenta", chiama.call("GET", "/ping?user_id=7").status == 200)
