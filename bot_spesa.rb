@@ -60,6 +60,9 @@ TelegramAscolto.esegui(TOKEN) do |bot|
         # AGGIORNATO: Permettiamo il passaggio anche se è un cambio titolo gruppo
         is_service_msg = update.forum_topic_created || update.forum_topic_edited || update.new_chat_title || update.migrate_to_chat_id || update.migrate_from_chat_id
 
+        # users_shared: risposta al tasto "Scegli la persona" di /ospite (il bot ricava l'id Telegram dal contatto scelto)
+        is_service_msg ||= (update.respond_to?(:users_shared) && update.users_shared)
+
         next if update.text.nil? && update.photo.nil? && !is_service_msg
 
         context = Context.from_message(update)
