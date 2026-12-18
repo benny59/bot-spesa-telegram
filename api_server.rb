@@ -256,7 +256,7 @@ end
 # Carica la foto su Telegram (per ottenere il file_id), la tiene in cache e la lega all'articolo
 def allega_foto(item_id, user_id, image_data)
   # L'immagine passa dalla chat privata dell'utente col bot: un ospite non ne ha una.
-  raise FotoError.new('Le foto non sono disponibili per gli ospiti', 501) if Ospiti.ospite?(user_id)
+  raise FotoError.new('Le foto non sono disponibili per gli ospiti', 501) if Ospiti.senza_telegram?(user_id)
 
   token = telegram_token_attivo
   raise FotoError.new('Token bot non configurato', 503) unless token
@@ -292,7 +292,7 @@ end
 
 # Scarica la foto da un negozio noto e la allega agli articoli; un fallimento non deve bloccare l'operazione
 def allega_foto_da_url(item_ids, user_id, foto_url)
-  return false if foto_url.to_s.empty? || user_id.to_i == 0 || item_ids.empty? || Ospiti.ospite?(user_id)
+  return false if foto_url.to_s.empty? || user_id.to_i == 0 || item_ids.empty? || Ospiti.senza_telegram?(user_id)
 
   image_data = RecipeImporter.fetch_image(foto_url)
   item_ids.each { |item_id| allega_foto(item_id, user_id, image_data) }
@@ -1647,8 +1647,8 @@ get '/ospiti' do
   ospiti = Ospiti.elenco
   DB.execute("SELECT id, nome FROM gruppi ORDER BY nome").map do |g|
     { id: g['id'], nome: g['nome'],
-      ospiti: ospiti.select { |o| o[:gruppi_id].include?(g['id']) }.map { |o| o.slice(:user_id, :nome, :dispositivi, :ultimo_uso) } }
-  end.then { |gruppi| { gruppi: gruppi, in_pausa: ospiti.select { |o| o[:gruppi_id].empty? }.map { |o| o.slice(:user_id, :nome) } }.to_json }
+      ospiti: ospiti.select { |o| o[:gruppi_id].include?(g['id']) }.map { |o| o.slice(:user_id, :nome, :reale, :dispositivi, :ultimo_uso) } }
+  end.then { |gruppi| { gruppi: gruppi, in_pausa: ospiti.select { |o| o[:gruppi_id].empty? }.map { |o| o.slice(:user_id, :nome, :reale) } }.to_json }
 end
 
 # Aggiunge o riammette un ospite e prepara link + PIN da girargli
@@ -1658,7 +1658,7 @@ post '/ospiti' do
   halt 400, { error: 'user_id mancante' }.to_json if user_id.zero?
   richiedi_creator!(user_id)
   begin
-    esito = Ospiti.aggiungi(corpo['nome'], corpo['gruppo_id'].to_i, user_id)
+    esito = Ospiti.aggiungi(corpo['nome'], corpo['gruppo_id'].to_i, user_id, telegram_id: corpo['telegram_id'])
   rescue Ospiti::Errore => e
     halt 422, { error: e.message }.to_json
   end
@@ -1667,6 +1667,17 @@ post '/ospiti' do
   { user_id: esito[:user_id], nome: esito[:nome], nuovo: esito[:nuovo], pin: esito[:pin],
     link: "#{base}#pin=#{esito[:pin]}", minuti: Ospiti::VALIDITA_PIN,
     messaggio: PwaLink.messaggio_ospite(base, esito[:pin], esito[:nome], minuti: Ospiti::VALIDITA_PIN) }.to_json
+end
+
+# Elimina un ospite (non gli utenti normali)
+post '/ospiti/elimina' do
+  corpo = JSON.parse(request.body.read) rescue {}
+  user_id = corpo['user_id'].to_i
+  halt 400, { error: 'user_id mancante' }.to_json if user_id.zero?
+  richiedi_creator!(user_id)
+  nome = Ospiti.elimina(corpo['ospite_id'])
+  halt 404, { error: 'Ospite non trovato' }.to_json unless nome
+  { ok: true, nome: nome }.to_json
 end
 
 # Pausa: l'ospite non vede più il gruppo

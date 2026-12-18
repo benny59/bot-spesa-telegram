@@ -60,6 +60,8 @@ class MessageHandler
     text = raw_text.start_with?("/") ? raw_text.sub(/\A(\/\w+)@\w+/, '\\1').strip : raw_text
 
 
+    return OspitiBot.id_condiviso(bot, msg) if msg.respond_to?(:users_shared) && msg.users_shared
+
 # --- STEP 1: GESTIONE INOLTRO ---
     if msg.forward_origin
       return self.handle_forward(bot, msg, context)

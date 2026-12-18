@@ -51,6 +51,26 @@ Dir.mktmpdir("ospiti-api-test") do |directory|
     verifica("riammesso", JSON.parse(r.body)["nuovo"] == false && JSON.parse(chiama.call("GET", "/ospiti?user_id=11", creatore).body)["gruppi"].first["ospiti"].size == 1)
     verifica("user_id altrui nel corpo 403", chiama.call("POST", "/ospiti", creatore, user_id: 22, gruppo_id: 5, nome: "Zoe").status == 403)
 
+    # id Telegram reale (campo della PWA), foto consentite, eliminazione
+    r = chiama.call("POST", "/ospiti", creatore, user_id: 11, gruppo_id: 5, nome: "Vera", telegram_id: "123456789")
+    verifica("ospite con id Telegram 200", r.status == 200 && JSON.parse(r.body)["user_id"] == 123_456_789)
+    verifica("id reale: foto non bloccate", !Ospiti.senza_telegram?(123_456_789) && Ospiti.ospite?(123_456_789))
+    verifica("id sintetico: foto bloccate", Ospiti.senza_telegram?(Ospiti.trova("Luca")))
+    verifica("id non numerico 422", chiama.call("POST", "/ospiti", creatore, user_id: 11, gruppo_id: 5, nome: "Zeno", telegram_id: "abc").status == 422)
+    DB.execute("INSERT INTO whitelist (user_id, added_at) VALUES (7654321, '2022-01-01')")
+    verifica("id di un utente del bot 422", chiama.call("POST", "/ospiti", creatore, user_id: 11, gruppo_id: 5, nome: "Zeno", telegram_id: "7654321").status == 422)
+    e = JSON.parse(chiama.call("GET", "/ospiti?user_id=11", creatore).body)
+    verifica("l'elenco dice chi ha id reale", e["gruppi"].first["ospiti"].find { |o| o["nome"] == "Vera" }["reale"] == true)
+
+    verifica("elimina: non creatore 403", chiama.call("POST", "/ospiti/elimina", altro, user_id: 22, ospite_id: 123_456_789).status == 403)
+    verifica("elimina: un utente normale non si cancella", chiama.call("POST", "/ospiti/elimina", creatore, user_id: 11, ospite_id: 22).status == 404 &&
+                                                          !DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = 22").nil?)
+    luca = Ospiti.trova("Luca")
+    ApiToken.emetti(luca, "tel di Luca")
+    verifica("elimina ospite", chiama.call("POST", "/ospiti/elimina", creatore, user_id: 11, ospite_id: luca).status == 200)
+    verifica("tutto cancellato", %w[whitelist user_names memberships ospiti api_tokens].all? { |t| DB.get_first_value("SELECT COUNT(*) FROM #{t} WHERE user_id = ?", [luca]).zero? })
+    verifica("l'altro ospite resta", Ospiti.ospite?(123_456_789))
+
     puts "ospiti_api_test: ok"
   end
 end

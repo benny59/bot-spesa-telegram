@@ -30,6 +30,8 @@ module OspitiBot
     return rispondi.call("⛔ Solo il Creatore può gestire gli ospiti.") unless Whitelist.is_creator?(u_id)
 
     gruppo = context.group_chat? ? GroupManager.find_by_chat_id(c_id) : nil
+    return scegli_contatto(bot, c_id) if nome_comando == "ospite" && !context.group_chat? && argomento.to_s.strip.empty?
+
     case nome_comando
     when "ospiti" then rispondi.call(elenco(gruppo))
     when "pausa" then pausa(bot, rispondi, context, gruppo, argomento)
@@ -37,6 +39,31 @@ module OspitiBot
     end
   rescue Ospiti::Errore => e
     rispondi.call("⚠️ #{esc(e.message)}")
+  end
+
+  # Chat privata: un tasto apre la rubrica di Telegram e il bot riceve l'id della persona scelta (anche se non ha mai scritto al bot).
+  def scegli_contatto(bot, c_id)
+    tasto = Telegram::Bot::Types::KeyboardButton.new(
+      text: "👤 Scegli la persona",
+      request_users: Telegram::Bot::Types::KeyboardButtonRequestUsers.new(request_id: 1, user_is_bot: false, max_quantity: 1)
+    )
+    bot.api.send_message(
+      chat_id: c_id,
+      text: "Scegli la persona dalla rubrica: ti dico il suo ID Telegram, da incollare nella PWA rossa (menu → Ospiti → campo ID).",
+      reply_markup: Telegram::Bot::Types::ReplyKeyboardMarkup.new(keyboard: [[tasto]], resize_keyboard: true, one_time_keyboard: true)
+    )
+  end
+
+  # Risposta al tasto di scegli_contatto (messaggio users_shared): solo il Creatore, solo in privato.
+  def id_condiviso(bot, msg)
+    return unless Whitelist.is_creator?(msg.from.id)
+
+    righe = msg.users_shared.users.map do |u|
+      nome = [u.first_name, u.last_name].compact.join(" ")
+      "• <b>#{esc(nome.empty? ? "(senza nome)" : nome)}</b>: <code>#{u.user_id}</code>"
+    end
+    bot.api.send_message(chat_id: msg.chat.id, parse_mode: "HTML", reply_markup: Telegram::Bot::Types::ReplyKeyboardRemove.new(remove_keyboard: true),
+                         text: "#{righe.join("\n")}\n\nTocca l'ID per copiarlo e incollalo nella PWA rossa (menu → Ospiti).")
   end
 
   def aggiungi(bot, rispondi, context, gruppo, u_id, nome)

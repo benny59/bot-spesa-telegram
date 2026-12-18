@@ -116,6 +116,16 @@ Dir.mktmpdir("ospiti-test") do |directory|
     verifica("pausa dal bot", bot.api.inviati.last[:text].include?("in pausa") && DB.get_first_value("SELECT COUNT(*) FROM memberships WHERE user_id = ?", [Ospiti.trova("Luca")]).zero?)
     OspitiBot.comando(bot, contesto.call(true), messaggio.call(11, -1001), "pausa", "Luca")
     verifica("pausa già fatta", bot.api.inviati.last[:text].include?("non era in questo gruppo"))
+    bot.api.inviati.clear
+    OspitiBot.comando(bot, contesto.call(false), messaggio.call(11, 11), "ospite", nil)
+    tasto = bot.api.inviati.last[:reply_markup]&.keyboard&.flatten&.first
+    verifica("in privato senza nome: tasto per scegliere la persona", tasto&.request_users)
+    bot.api.inviati.clear
+    OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 11), chat: OpenStruct.new(id: 11), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 555_000_111, first_name: "Elena", last_name: nil)])))
+    verifica("il bot risponde con l'id", bot.api.inviati.last[:text].include?("<code>555000111</code>") && bot.api.inviati.last[:text].include?("Elena"))
+    bot.api.inviati.clear
+    OspitiBot.id_condiviso(bot, OpenStruct.new(from: OpenStruct.new(id: 22), chat: OpenStruct.new(id: 22), users_shared: OpenStruct.new(users: [OpenStruct.new(user_id: 1, first_name: "X")])))
+    verifica("l'id lo vede solo il Creatore", bot.api.inviati.empty?)
     OspitiBot.comando(bot, contesto.call(true), messaggio.call(11, -1001), "ospite", "<b>")
     verifica("nome non valido: messaggio chiaro", bot.api.inviati.last[:text].include?("Il nome può avere"))
 

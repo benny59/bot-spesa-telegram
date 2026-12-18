@@ -350,6 +350,10 @@ SQL
       creato_il DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   SQL
+  # reale = 1: l'ospite ha il suo vero id Telegram (inserito dal Creatore); 0: id sintetico, senza Telegram
+  unless db.execute("PRAGMA table_info(ospiti)").any? { |r| r["name"] == "reale" }
+    db.execute("ALTER TABLE ospiti ADD COLUMN reale INTEGER NOT NULL DEFAULT 0")
+  end
 
   # Registro degli accessi senza token personale: chi usa ancora il token unico (o quello del bot)
   # e chi bussa con un token sbagliato. Serve a sapere quando si può chiudere il token unico.

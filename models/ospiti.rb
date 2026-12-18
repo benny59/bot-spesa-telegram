@@ -20,8 +20,21 @@ module Ospiti
   module_function
 
   def ospite?(user_id)
-    id = user_id.to_i
-    id >= PRIMO_ID && !DB.get_first_value("SELECT 1 FROM ospiti WHERE user_id = ?", [id]).nil?
+    !DB.get_first_value("SELECT 1 FROM ospiti WHERE user_id = ?", [user_id.to_i]).nil?
+  end
+
+  # Ospite con id sintetico: non ha Telegram, quindi niente foto (passano dalla chat col bot).
+  def senza_telegram?(user_id)
+    !DB.get_first_value("SELECT 1 FROM ospiti WHERE user_id = ? AND reale = 0", [user_id.to_i]).nil?
+  end
+
+  # Id Telegram scritto dal Creatore: intero positivo plausibile (vuoto = nil, userà un id sintetico).
+  def id_telegram(valore)
+    testo = valore.to_s.strip
+    return nil if testo.empty?
+    raise Errore, "L'id Telegram è un numero (es. 123456789)." unless testo.match?(/\A\d{5,12}\z/)
+
+    testo.to_i
   end
 
   def pulisci(nome)
@@ -46,11 +59,20 @@ module Ospiti
   end
 
   # Aggiunge (o riammette) l'ospite al gruppo e prepara un PIN. Ritorna { user_id:, nome:, nuovo:, pin: }.
-  def aggiungi(nome, gruppo_id, creato_da)
+  def aggiungi(nome, gruppo_id, creato_da, telegram_id: nil)
     nome = pulisci(nome)
+    telegram_id = id_telegram(telegram_id)
     raise Errore, "Gruppo inesistente." unless DB.get_first_value("SELECT 1 FROM gruppi WHERE id = ?", [gruppo_id])
 
     id = trova(nome)
+    if telegram_id
+      raise Errore, "Esiste già un ospite che si chiama #{nome} con un altro id." if id && id != telegram_id
+      if id.nil? && ospite?(telegram_id)
+        id = telegram_id
+      elsif id.nil? && DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = ?", [telegram_id])
+        raise Errore, "L'id #{telegram_id} è già un utente del bot: non serve aggiungerlo come ospite."
+      end
+    end
     nome = DB.get_first_value("SELECT nome FROM ospiti WHERE user_id = ?", [id]) if id # sempre il nome com'è stato salvato
     if id.nil? && DB.get_first_value("SELECT 1 FROM user_names WHERE LOWER(first_name) = LOWER(?)", [nome])
       raise Errore, "C'è già una persona che si chiama #{nome}: aggiungi un cognome o un'iniziale per distinguerli."
@@ -59,10 +81,11 @@ module Ospiti
     nuovo = false
     DB.transaction do
       if id.nil?
-        id = nuovo_id
+        id = telegram_id || nuovo_id
         Whitelist.add_user(id, nil, nome)
         Whitelist.ensure_user_name(id, nome)
         DB.execute("INSERT INTO ospiti (user_id, nome, creato_da) VALUES (?, ?, ?)", [id, nome, creato_da])
+        DB.execute("UPDATE ospiti SET reale = ? WHERE user_id = ?", [telegram_id ? 1 : 0, id])
         nuovo = true
       end
       DB.execute("INSERT OR IGNORE INTO memberships (user_id, gruppo_id) VALUES (?, ?)", [id, gruppo_id])
@@ -79,14 +102,30 @@ module Ospiti
 
   # Un ospite per riga, con i gruppi in cui è e quanti dispositivi ha collegato. gruppo_id: solo quelli di quel gruppo.
   def elenco(gruppo_id = nil)
-    righe = DB.execute("SELECT user_id, nome FROM ospiti ORDER BY nome")
+    righe = DB.execute("SELECT user_id, nome, reale FROM ospiti ORDER BY nome")
     righe.filter_map do |o|
       gruppi = DB.execute("SELECT g.id, g.nome FROM memberships m JOIN gruppi g ON g.id = m.gruppo_id WHERE m.user_id = ? ORDER BY g.nome", [o["user_id"]])
       next if gruppo_id && gruppi.none? { |g| g["id"] == gruppo_id }
 
       dispositivi = DB.execute("SELECT ultimo_uso FROM api_tokens WHERE user_id = ? AND revocato = 0", [o["user_id"]])
-      { user_id: o["user_id"], nome: o["nome"], gruppi: gruppi.map { |g| g["nome"] }, gruppi_id: gruppi.map { |g| g["id"] },
+      { user_id: o["user_id"], nome: o["nome"], reale: o["reale"] == 1, gruppi: gruppi.map { |g| g["nome"] }, gruppi_id: gruppi.map { |g| g["id"] },
         dispositivi: dispositivi.size, ultimo_uso: dispositivi.map { |d| d["ultimo_uso"].to_s }.max.to_s }
     end
+  end
+
+  # Cancella l'ospite: accesso, dispositivi, PIN e nome. Gli articoli già inseriti restano (portano solo il nome).
+  # Un utente che non è ospite non si cancella da qui. Ritorna il nome, o nil se non è un ospite.
+  def elimina(user_id)
+    id = user_id.to_i
+    nome = DB.get_first_value("SELECT nome FROM ospiti WHERE user_id = ?", [id]) or return nil
+
+    DB.transaction do
+      %w[memberships link_pins api_tokens user_preferences carte_fedelta ponte_utenti whitelist user_names ospiti].each do |tabella|
+        next unless DB.execute("PRAGMA table_info(#{tabella})").any? { |c| c["name"] == "user_id" } # tabella assente o senza user_id
+
+        DB.execute("DELETE FROM #{tabella} WHERE user_id = ?", [id])
+      end
+    end
+    nome
   end
 end
