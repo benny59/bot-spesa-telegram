@@ -88,7 +88,7 @@
           bottone('🔗 Nuovo link', () => nuovoLink(g, o)),
           bottone('⏸ Pausa', () => azione('/ospiti/pausa', { gruppo_id: g.id, nome: o.nome })),
           bottone('🗑', () => elimina(o)))) : el('p', { class: 'muted' }, 'Nessun ospite in questo gruppo.'),
-        altri.length ? [el('p', { class: 'muted' }, 'Ospiti non in questo gruppo:'), altri.map((o) => el('div', { class: 'gestione-riga' },
+        altri.length ? [el('p', { class: 'muted' }, 'Ospiti non in questo gruppo:'), ...altri.map((o) => el('div', { class: 'gestione-riga' },
           el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, `· ${tipo(o)}`)),
           bottone('➕ Aggiungi qui', () => azione('/ospiti', { gruppo_id: g.id, nome: o.nome }, true))))] : null,
         el('div', { class: 'gestione-riga' }, nome, id),
@@ -96,7 +96,7 @@
           bottone('✉️ Aggiungi', () => { if (nome.value.trim()) azione('/ospiti', { gruppo_id: g.id, nome: nome.value, telegram_id: id.value.trim() }, true); }, 'primary')));
     });
     const inPausa = dati.in_pausa.length ? [el('div', { class: 'gestione-blocco' }, el('h4', {}, 'Senza gruppo (in pausa o appena registrati)'),
-      dati.in_pausa.map((o) => el('div', { class: 'gestione-riga' }, el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, `· ${tipo(o)}`)), bottone('🗑', () => elimina(o)))))] : [];
+      ...dati.in_pausa.map((o) => el('div', { class: 'gestione-riga' }, el('span', { class: 'grow' }, o.nome, ' ', el('span', { class: 'muted' }, `· ${tipo(o)}`)), bottone('🗑', () => elimina(o)))))] : [];
     dialogo.querySelector('.ospiti-corpo').replaceChildren(...blocchi, ...inPausa);
   }
 
