@@ -11,11 +11,27 @@ module PwaLink
   module_function
 
   # Ogni nuovo PIN annulla il precedente dello stesso utente.
-  def crea_pin(user_id, nome)
+  # valido_minuti: /collega accetta il PIN per 10 minuti dalla creazione; per averne di più si data la riga nel futuro.
+  def crea_pin(user_id, nome, valido_minuti: 10)
     pin = format("%06d", SecureRandom.random_number(1_000_000))
     DB.execute("DELETE FROM link_pins WHERE user_id = ?", [user_id])
-    DB.execute("INSERT INTO link_pins (pin, user_id, first_name) VALUES (?, ?, ?)", [pin, user_id, nome.to_s])
+    DB.execute("INSERT INTO link_pins (pin, user_id, first_name, created_at) VALUES (?, ?, ?, datetime('now', ?))",
+               [pin, user_id, nome.to_s, "+#{valido_minuti.to_i - 10} minutes"])
     pin
+  end
+
+  # Testo da inoltrare a una persona senza Telegram (ospite).
+  def messaggio_ospite(base, pin, nome, minuti:)
+    <<~TESTO
+      📲 Ciao #{nome}, ecco la tua app della spesa (il link vale #{minuti} minuti, una volta sola)
+
+      #{base}#pin=#{pin}
+
+      • Apri il link nel browser del telefono (Chrome o Safari), premi "Collega", poi installa l'app dal menu ⋮ (o "Aggiungi a Home" su iPhone).
+      • Se il link scade, chiedi di riceverne uno nuovo.
+
+      Il codice da solo è #{pin}.
+    TESTO
   end
 
   # tailscale: il link è del nome raggiungibile solo dalla rete Tailscale (vedi pubblico?)

@@ -4,6 +4,7 @@ require "cgi"
 require "time"
 require_relative "../models/api_token"
 require_relative "../models/whitelist"
+require_relative "../models/ospiti"
 
 # /dispositivi: gli accessi personali di app e PWA di chi scrive, con il tasto per revocarli.
 # Per il Creatore, /dispositivi tutti riassume chi ha già il token personale e chi usa ancora quello condiviso.
@@ -38,7 +39,7 @@ module DispositiviBot
 
   def riepilogo_creatore
     nomi = DB.execute("SELECT user_id, first_name FROM user_names").to_h { |r| [r["user_id"], r["first_name"]] }
-    nome = ->(id) { id.to_i.zero? ? "utente non indicato" : "#{nomi[id] || 'sconosciuto'} (#{id})" }
+    nome = ->(id) { id.to_i.zero? ? "utente non indicato" : "#{nomi[id] || 'sconosciuto'}#{Ospiti.ospite?(id) ? ' [ospite]' : " (#{id})"}" }
     personali = DB.execute("SELECT user_id, COUNT(*) AS n, MAX(ultimo_uso) AS u FROM api_tokens WHERE revocato = 0 GROUP BY user_id")
     testo = +"🔐 <b>Accessi all'API</b>\n\n<b>Con token personale</b>\n"
     testo << (personali.empty? ? "nessuno\n" : personali.map { |r| "• #{esc(nome.call(r['user_id']))}: #{r['n']} dispositivo/i, ultimo uso #{quando(r['u'])}" }.join("\n") + "\n")

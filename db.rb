@@ -341,6 +341,16 @@ SQL
     );
   SQL
 
+  # Ospiti: persone senza Telegram aggiunte dal Creatore a un gruppo (id sintetici, vedi models/ospiti.rb).
+  db.execute <<-SQL
+    CREATE TABLE IF NOT EXISTS ospiti (
+      user_id INTEGER PRIMARY KEY,
+      nome TEXT NOT NULL,
+      creato_da INTEGER,
+      creato_il DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  SQL
+
   # Registro degli accessi senza token personale: chi usa ancora il token unico (o quello del bot)
   # e chi bussa con un token sbagliato. Serve a sapere quando si può chiudere il token unico.
   db.execute <<-SQL
@@ -2625,6 +2635,7 @@ end
 
   def self.sincronizza_memberships_telegram(user_id, telegram_api)
     return 0 if user_id.to_i <= 0
+    return 0 if DB.get_first_value("SELECT 1 FROM ospiti WHERE user_id = ?", [user_id.to_i]) # senza Telegram: niente da verificare
 
     candidati = DB.execute(
       <<-SQL,

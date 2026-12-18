@@ -27,6 +27,7 @@ require_relative 'models/promemoria_ics'
 require_relative 'models/ponte'
 require_relative 'models/collega_limite'
 require_relative 'models/api_token'
+require_relative 'models/ospiti'
 
 # Helper base: invia qualsiasi messaggio a un gruppo/topic Telegram
 def telegram_token_attivo = DataManager.token_telegram_attivo
@@ -254,6 +255,9 @@ end
 
 # Carica la foto su Telegram (per ottenere il file_id), la tiene in cache e la lega all'articolo
 def allega_foto(item_id, user_id, image_data)
+  # L'immagine passa dalla chat privata dell'utente col bot: un ospite non ne ha una.
+  raise FotoError.new('Le foto non sono disponibili per gli ospiti', 501) if Ospiti.ospite?(user_id)
+
   token = telegram_token_attivo
   raise FotoError.new('Token bot non configurato', 503) unless token
 
@@ -288,7 +292,7 @@ end
 
 # Scarica la foto da un negozio noto e la allega agli articoli; un fallimento non deve bloccare l'operazione
 def allega_foto_da_url(item_ids, user_id, foto_url)
-  return false if foto_url.to_s.empty? || user_id.to_i == 0 || item_ids.empty?
+  return false if foto_url.to_s.empty? || user_id.to_i == 0 || item_ids.empty? || Ospiti.ospite?(user_id)
 
   image_data = RecipeImporter.fetch_image(foto_url)
   item_ids.each { |item_id| allega_foto(item_id, user_id, image_data) }
