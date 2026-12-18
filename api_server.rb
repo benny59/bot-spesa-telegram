@@ -26,6 +26,7 @@ require_relative 'models/lista_modello'
 require_relative 'models/promemoria_ics'
 require_relative 'models/ponte'
 require_relative 'models/collega_limite'
+require_relative 'models/api_token'
 
 # Helper base: invia qualsiasi messaggio a un gruppo/topic Telegram
 def telegram_token_attivo = DataManager.token_telegram_attivo
@@ -164,9 +165,33 @@ before do
   next if tokens.empty?
 
   auth = request.env['HTTP_AUTHORIZATION']
+
+  # Token personale (uno per dispositivo): dice lui chi sei, e user_id deve essere il tuo.
+  personale = ApiToken.risolvi(auth.to_s[/\ABearer (\S+)\z/, 1])
+  if personale
+    @token_utente = personale['user_id']
+    identita_coerente_con_token!(@token_utente)
+    next
+  end
+
+  # Token unico di prima (compatibilità: i dispositivi già collegati continuano a funzionare).
   next if auth && tokens.any? { |token| auth == "Bearer #{token}" }
 
   halt 401, { error: 'Unauthorized' }.to_json
+end
+
+# Con un token personale, ogni user_id dichiarato (query, form o JSON) deve essere quello del token.
+def identita_coerente_con_token!(user_id)
+  dichiarati = [params['user_id']]
+  if request.media_type.to_s.include?('json')
+    testo = request.body.read
+    request.body.rewind
+    corpo = (JSON.parse(testo) rescue nil) unless testo.empty?
+    dichiarati << corpo['user_id'] if corpo.is_a?(Hash)
+  end
+  return if dichiarati.all? { |valore| valore.to_s.to_i == 0 || valore.to_s.to_i == user_id }
+
+  halt 403, { error: 'user_id non corrisponde al token' }.to_json
 end
 
 # Gruppi che vivono su Altervista: la richiesta va là invece che sul DB locale (dopo l'autenticazione).
@@ -1815,21 +1840,28 @@ post '/collega' do
 
   COLLEGA_LIMITE.riuscito(tentativo)
   DB.execute("DELETE FROM link_pins WHERE pin = ?", [pin])
-  { user_id: row['user_id'], first_name: row['first_name'], api_token: api_token_per_collegamento }.to_json
+  { user_id: row['user_id'], first_name: row['first_name'],
+    api_token: api_token_per_collegamento(row['user_id'], body['dispositivo'] || request.user_agent) }.to_json
 end
 
-# Token restituito a /collega così la PWA si collega con il solo PIN.
-# Se l'auth è attiva (bot token presenti) ma manca 'api_token' ne genera uno:
-# non si restituisce mai il token del bot Telegram.
-def api_token_per_collegamento
+# Token restituito a /collega così la PWA si collega con il solo PIN: personale, uno per dispositivo.
+# Non si restituisce mai il token del bot Telegram né quello unico di prima.
+def api_token_per_collegamento(user_id, dispositivo)
   return nil if api_tokens_compatibili.empty?  # auth disattivata
 
-  token = api_token.to_s.strip
-  return token unless token.empty?
+  ApiToken.emetti(user_id, dispositivo)
+end
 
-  token = SecureRandom.hex(24)
-  DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('api_token', ?)", [token])
-  token
+# Un dispositivo già collegato col token unico lo scambia con uno personale (migrazione silenziosa).
+# Solo con il token unico: chi ne ha già uno personale non ne può coniare altri.
+post '/token/personale' do
+  halt 409, { error: 'token già personale' }.to_json if @token_utente
+  body = json_body
+  user_id = body['user_id'].to_i
+  halt 400, { error: 'user_id mancante' }.to_json if user_id == 0
+  halt 403, { error: 'utente non autorizzato' }.to_json unless DB.get_first_value("SELECT 1 FROM whitelist WHERE user_id = ?", [user_id])
+
+  { user_id: user_id, api_token: api_token_per_collegamento(user_id, body['dispositivo'] || request.user_agent) }.to_json
 end
 
 # --- PWA (public/app) ---

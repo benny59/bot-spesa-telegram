@@ -328,6 +328,19 @@ SQL
     );
   SQL
 
+  # Token personali dell'API: uno per dispositivo di ogni utente. Si salva solo l'impronta SHA-256.
+  db.execute <<-SQL
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      dispositivo TEXT NOT NULL DEFAULT '',
+      impronta TEXT NOT NULL UNIQUE,
+      creato_il DATETIME DEFAULT CURRENT_TIMESTAMP,
+      ultimo_uso DATETIME,
+      revocato INTEGER NOT NULL DEFAULT 0
+    );
+  SQL
+
   # "Oggi" = item urgenti per la giornata: flag condiviso nel gruppo, senza toccare items.
   db.execute <<-SQL
     CREATE TABLE IF NOT EXISTS oggi (
