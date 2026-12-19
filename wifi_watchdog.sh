@@ -6,6 +6,13 @@
 # spento, il telefono resta offline finché qualcuno non accende lo schermo.
 # Questo script simula quel gesto (WAKEUP) e, se non basta, fa un ciclo del Wi-Fi.
 #
+# Dal 19/12/2026 l'A51 usa l'Ethernet (eth0, 192.168.8.15) e il Wi-Fi è spento.
+# Quindi, quando la rete manca, prima si riavvia eth0 (rilancia il DHCP) e solo
+# come ultima risorsa si riaccende il Wi-Fi. Se eth0 non esiste, vale il vecchio flusso.
+# Il Wi-Fi acceso per emergenza viene segnato in un file e rispento da solo appena
+# eth0 torna a funzionare (curl --interface eth0), così non restano due reti attive.
+# Con il solo Wi-Fi restano raggiungibili bot e Tailscale; non l'inoltro 4443 del router.
+#
 # Uso da cron (ogni 5 minuti):
 #   */5 * * * * /data/data/com.termux/files/usr/bin/sh /data/data/com.termux/files/home/spesa/wifi_watchdog.sh
 #
@@ -64,11 +71,36 @@ run_root() {
     su -c "$*" >/dev/null 2>&1
 }
 
+ETH_IF="${WIFI_WATCHDOG_ETH:-eth0}"
+EMERG_FILE="${WIFI_WATCHDOG_EMERG:-$BOT_DIR/.wifi_watchdog.wifi_emergenza}"
+
+# Accende il Wi-Fi e, se esiste eth0, segna che è un'accensione di emergenza.
+wifi_emergenza() {
+    run_root "svc wifi enable"
+    if [ -d "/sys/class/net/$ETH_IF" ] && [ "$MODE" != "--dry-run" ]; then
+        date '+%Y-%m-%d %H:%M:%S' > "$EMERG_FILE"
+    fi
+}
+
+# Riavvia l'Ethernet (rilancia il DHCP). Non fa nulla se l'interfaccia non esiste.
+ciclo_eth() {
+    [ -d "/sys/class/net/$ETH_IF" ] || return 1
+    log "riavvio $ETH_IF"
+    run_root "ip link set $ETH_IF down; sleep 3; ip link set $ETH_IF up"
+    return 0
+}
+
 FAILS=0
 [ -f "$STATE_FILE" ] && FAILS=$(cat "$STATE_FILE" 2>/dev/null)
 case "$FAILS" in ''|*[!0-9]*) FAILS=0 ;; esac
 
 if [ "$MODE" != "--force" ] && online; then
+    # Wi-Fi acceso per emergenza e Ethernet tornata: spegne il Wi-Fi.
+    if [ -f "$EMERG_FILE" ] && curl -sS --max-time 8 --interface "$ETH_IF" -o /dev/null -I "$TEST_URL" 2>/dev/null; then
+        log "$ETH_IF di nuovo operativa: spengo il Wi-Fi di emergenza"
+        run_root "svc wifi disable"
+        [ "$MODE" = "--dry-run" ] || rm -f "$EMERG_FILE"
+    fi
     if [ "$FAILS" -gt 0 ]; then
         log "rete tornata online dopo $FAILS controlli falliti"
     fi
@@ -82,9 +114,10 @@ echo "$FAILS" > "$STATE_FILE"
 log "rete assente (controllo fallito n.$FAILS)"
 
 if [ "$FAILS" -ge "$FAILS_BEFORE_WAKE" ]; then
-    log "azione 1: sveglio lo schermo (KEYCODE_WAKEUP) e riabilito il Wi-Fi"
+    log "azione 1: sveglio lo schermo (KEYCODE_WAKEUP), riavvio $ETH_IF e riabilito il Wi-Fi"
     run_root "input keyevent KEYCODE_WAKEUP"
-    run_root "svc wifi enable"
+    ciclo_eth
+    wifi_emergenza
     sleep 25
     if online; then
         log "OK dopo sveglia schermo"
@@ -98,13 +131,13 @@ if [ "$FAILS" -ge "$FAILS_BEFORE_CYCLE" ]; then
     run_root "input keyevent KEYCODE_WAKEUP"
     run_root "svc wifi disable"
     sleep 4
-    run_root "svc wifi enable"
+    wifi_emergenza
     sleep 30
     if online; then
         log "OK dopo ciclo Wi-Fi"
         echo 0 > "$STATE_FILE"
         exit 0
     fi
-    log "ancora offline dopo il ciclo Wi-Fi (segnale troppo debole?)"
+    log "ancora offline dopo il ciclo Wi-Fi (cavo staccato o segnale troppo debole?)"
 fi
 exit 0
