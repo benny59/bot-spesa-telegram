@@ -42,6 +42,9 @@ I repository (`spesa`, `daze`, `architetti`, ...: si riprendono da GitHub), la c
    (Il nome ha `__` al posto della cartella.) Fermare prima bot e API.
 8. **Crontab**: `crontab sistema/crontab.txt`. Avvio al boot: gli script in `~/.termux/boot/` e, con `su`, quelli di `sistema/magisk_service.d/service.d/`
    in `/data/adb/service.d/` (`chmod 755`, proprietario root).
+   **Attenzione:** Magisk esegue *ogni* file eseguibile di `service.d`, anche se rinominato `.disabled` (il 18/12 il `99-adb-tcp.sh.disabled`
+   riapriva la porta adb 5555 a ogni riavvio). Per disattivare uno script va spostato fuori dalla cartella (qui: `/data/adb/disattivati/`),
+   non rinominato. Dopo un ripristino controllare che `ss -ltn | grep 5555` non trovi nulla.
 9. **Rete**: Ethernet con 192.168.8.15 (associare il MAC nuovo sul router), Wi-Fi di emergenza dalle impostazioni di Android
    (il file `sistema/wifi/WifiConfigStore.xml` serve di riferimento: non va rimesso a mano nel sistema). Tailscale con `tailscale up`.
 10. **Controlli**: `sh scripts/dns_locale.sh status`, `ruby scripts/altervista.rb stato`, `ruby scripts/batteria.rb stato`,
