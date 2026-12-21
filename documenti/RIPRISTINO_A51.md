@@ -78,6 +78,8 @@ bot, energia, necrologi, DNS di casa e PWA pubblica attivi, porta adb 5555 chius
 falliva a ogni boot (`./daze_manager.sh: No such file or directory`, dal 20/12) e `start_spesa.sh` non ha mai avviato il bot.
 
 **Rollback.** Sull'A51: `~/spesa/backup_boot_2026-12-21/` (crontab originale, `crond/run` originale, i due script di boot, `ripristina.sh`).
+Copia sul NAS (fuori dalla rotazione automatica, resta finché non si cancella): `rsync://rsync@100.72.123.32/rsync/spesa/rollback_boot/backup_boot_2026-12-21/`.
+Per usarla: `rsync -a rsync://rsync@100.72.123.32/rsync/spesa/rollback_boot/backup_boot_2026-12-21 ~/spesa/` (password del NAS), poi `sh ~/spesa/backup_boot_2026-12-21/ripristina.sh`.
 Gli script tolti da `~/.termux/boot/` stanno in `~/.termux/boot.disattivati/`: **non rinominarli, spostarli** (Termux:Boot e Magisk eseguono ogni file della cartella).
 Il collegamento `10-daze-start` si sposta solo con `su` (contesto SELinux diverso).
 
