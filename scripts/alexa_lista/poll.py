@@ -1,4 +1,7 @@
-"""Poller sull'A51: lista della spesa di Alexa <-> gruppo SPESA, topic 0 (Omegna), categoria Alexa, autore AX.
+"""Poller sull'A51: liste di Alexa <-> nostre liste, categoria Alexa.
+  - lista della spesa (SHOP) <-> gruppo SPESA, topic 0 (Omegna), autore AX, con messaggio al gruppo
+  - lista "personale" <-> lista personale di Marco (gruppo 0), a suo nome, senza messaggi
+  (altre liste: aggiungere una voce a LISTE)
 
 Python 3.13 nel venv ~/alexa_poll/v313 (aioamazondevices; niente pyalexatodo né pydantic).
 
@@ -8,7 +11,7 @@ Noi -> Alexa: per le voci importate guarda l'articolo nostro (database in sola l
   cambia, lo riporta su Alexa: comprato -> voce completata; cancellato (o passata la scopetta) -> voce cancellata;
   comprato tolto -> voce di nuovo attiva. Quello che fai a mano su Alexa non viene mai riscritto.
 
-Stato in ~/alexa_poll/stato.json: {"<id voce Alexa>": {"nostro": id articolo, "nome", "quando", "sync": ACTIVE|COMPLETE|DELETED}}
+Stato in ~/alexa_poll/stato.json: {"<id voce Alexa>": {"nostro": id articolo, "nome", "quando", "lista": sigla (assente = SHOP), "sync": ACTIVE|COMPLETE|DELETED}}
 
 Variabili: INTERVALLO (s, default 120), MAX_MIN (durata massima, default 0 = senza limite), DRY=1 (nessuna scrittura).
 Avvio: da crontab, tramite check_alexa.sh (@reboot e ogni 10 minuti).
@@ -26,11 +29,18 @@ CASA = Path.home() / "alexa_poll"
 LOGIN = CASA / "login_it.json"
 STATO = CASA / "stato.json"
 DB = Path.home() / "spesa" / "spesa.db"
-TOKEN = Path.home() / "spesa" / ".alexa_token_ax"
-TIPO_LISTA = "SHOP"  # lista della spesa predefinita di Alexa (la libreria la chiama "Shop")
-GRUPPO_ID, TOPIC_ID, CATEGORIA = 17, 0, "Alexa"  # gruppo SPESA, topic 0 = Omegna
-USER_ID = 2100000000  # ospite "AX"
-AUTORI_ARTICOLI = (2100000000, 238095683)  # AX, e Marco (le prime due voci importate nella prova)
+CATEGORIA = "Alexa"
+# Le liste Alexa che importiamo. "sigla" finisce nello stato (le voci senza sigla sono della spesa).
+LISTE = [
+    {"sigla": "SHOP", "descrizione": "spesa -> SPESA/Omegna, autore AX",
+     "cerca": lambda l: l.get("listType") == "SHOP",  # lista della spesa predefinita (la libreria la chiama "Shop")
+     "gruppo": 17, "topic": 0, "user": 2100000000, "token": Path.home() / "spesa" / ".alexa_token_ax",
+     "avviso": True, "autori": (2100000000, 238095683)},  # AX, e Marco (le prime due voci della prova)
+    {"sigla": "personale", "descrizione": "personale -> lista personale di Marco",
+     "cerca": lambda l: (l.get("listName") or "").strip().lower() == "personale",
+     "gruppo": 0, "topic": 0, "user": 238095683, "token": Path.home() / "spesa" / ".alexa_token_marco",
+     "avviso": False, "autori": (238095683,)},
+]
 API = "http://127.0.0.1:4568/lista"
 BASE = "https://www.amazon.it/alexashoppinglists/api/v2"
 INTERVALLO = int(os.environ.get("INTERVALLO", "120"))
@@ -57,12 +67,13 @@ def salva_stato(stato):
     STATO.chmod(0o600)
 
 
-def inserisci(nome):
-    corpo = json.dumps({"gruppo_id": GRUPPO_ID, "topic_id": TOPIC_ID, "user_id": USER_ID,
-                        "nome": f"{nome} & {CATEGORIA}", "split_items": False,
-                        "avviso": f"Alexa ha inserito {nome}"}).encode()
-    req = urllib.request.Request(API, data=corpo, method="POST", headers={
-        "Authorization": f"Bearer {TOKEN.read_text().strip()}", "Content-Type": "application/json"})
+def inserisci(cfg, nome):
+    dati = {"gruppo_id": cfg["gruppo"], "topic_id": cfg["topic"], "user_id": cfg["user"],
+            "nome": f"{nome} & {CATEGORIA}", "split_items": False}
+    if cfg["avviso"]:
+        dati["avviso"] = f"Alexa ha inserito {nome}"
+    req = urllib.request.Request(API, data=json.dumps(dati).encode(), method="POST", headers={
+        "Authorization": f"Bearer {cfg['token'].read_text().strip()}", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status, r.read().decode()
@@ -82,15 +93,15 @@ def stato_nostro(id_articolo):
     return "COMPLETE" if (riga[0] or "").strip() else "ACTIVE"
 
 
-def trova_nostro(nome):
+def trova_nostro(cfg, nome):
     """Articolo già importato in una prova precedente (stato senza id articolo): per nome."""
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5)
     try:
-        segnaposto = ",".join("?" * len(AUTORI_ARTICOLI))
+        segnaposto = ",".join("?" * len(cfg["autori"]))
         riga = con.execute(
             f"SELECT id FROM items WHERE gruppo_id = ? AND topic_id = ? AND creato_da IN ({segnaposto}) "
             "AND lower(nome) = lower(?) ORDER BY id DESC LIMIT 1",
-            (GRUPPO_ID, TOPIC_ID, *AUTORI_ARTICOLI, f"{nome} & {CATEGORIA}")).fetchone()
+            (cfg["gruppo"], cfg["topic"], *cfg["autori"], f"{nome} & {CATEGORIA}")).fetchone()
     finally:
         con.close()
     return riga[0] if riga else None
@@ -107,16 +118,18 @@ async def alexa(api, metodo, percorso, corpo=None):
         return {}
 
 
-async def sincronizza(api, id_lista, tutte, stato):
+async def sincronizza(api, cfg, id_lista, tutte, stato):
     """Noi -> Alexa. 'tutte' sono le voci Alexa di ogni stato, con la versione corrente."""
     per_id = {v["itemId"]: v for v in tutte}
     cambiato = False
     for id_alexa, voce in stato.items():
+        if voce.get("lista", "SHOP") != cfg["sigla"]:
+            continue
         if voce.get("sync") == "DELETED":
             continue
         if voce.get("nostro") is None:
             nome = (per_id.get(id_alexa) or {}).get("itemName") or voce.get("nome") or ""
-            voce["nostro"] = trova_nostro(nome.strip()) if nome else None
+            voce["nostro"] = trova_nostro(cfg, nome.strip()) if nome else None
             cambiato = cambiato or voce["nostro"] is not None
             if voce["nostro"] is None:
                 continue
@@ -167,37 +180,44 @@ async def main():
                             login_data=dati)
         await api.login.login_mode_stored_data()
         salva_sessione(api, ultimo)
-        log(f"avviato: ogni {INTERVALLO}s, max {MAX_MIN or '∞'} min, lista {TIPO_LISTA}, autore AX, "
+        log(f"avviato: ogni {INTERVALLO}s, max {MAX_MIN or '∞'} min, liste: "
+            f"{'; '.join(c['descrizione'] for c in LISTE)}, "
             f"{'SOLO LETTURA (DRY)' if DRY else 'scrive'}; voci importate: {len(stato)}")
         while not MAX_MIN or time.time() - inizio < MAX_MIN * 60:
             try:
                 elenco = (await alexa(api, "POST", "/lists/fetch")).get("listInfoList", [])
-                lista = next((l for l in elenco if l.get("listType") == TIPO_LISTA), None)
-                if not lista:
-                    log(f"lista {TIPO_LISTA} non trovata")
-                else:
+                for cfg in LISTE:
+                    lista = next((l for l in elenco if cfg["cerca"](l)), None)
+                    if not lista:
+                        if time.time() - cfg.get("_avvisata", 0) > BATTITO:
+                            log(f"lista {cfg['sigla']} non trovata su Alexa")
+                            cfg["_avvisata"] = time.time()
+                        continue
+                    if not DRY and not cfg["token"].exists():
+                        log(f"lista {cfg['sigla']}: manca il token {cfg['token'].name}, la salto")
+                        continue
                     risposta = await alexa(api, "POST", f"/lists/{lista['listId']}/items/fetch?limit=100")
                     tutte = risposta.get("itemInfoList", [])
                     voci = [v for v in tutte if v.get("itemStatus") == "ACTIVE"]
                     nuove = [v for v in voci if v["itemId"] not in stato]
-                    if nuove or time.time() - ultimo_battito > BATTITO:
-                        log(f"poll: {len(voci)} da fare, {len(nuove)} nuove")
-                        ultimo_battito = time.time()
+                    if nuove or time.time() - cfg.get("_battito", 0) > BATTITO:
+                        log(f"poll {cfg['sigla']}: {len(voci)} da fare, {len(nuove)} nuove")
+                        cfg["_battito"] = time.time()
                     for v in nuove:
                         nome = (v.get("itemName") or "").strip()
                         if not nome:
                             continue
                         if DRY:
-                            log(f"  [DRY] importerei: {nome}")
+                            log(f"  [DRY] importerei in {cfg['sigla']}: {nome}")
                             continue
-                        codice, esito = inserisci(nome)
-                        log(f"  importata '{nome}' -> [{codice}] {esito[:120]}")
+                        codice, esito = inserisci(cfg, nome)
+                        log(f"  importata '{nome}' ({cfg['sigla']}) -> [{codice}] {esito[:120]}")
                         if codice == 201:
                             ids = json.loads(esito).get("item_ids") or [None]
-                            stato[v["itemId"]] = {"nostro": ids[0], "nome": nome, "sync": "ACTIVE",
+                            stato[v["itemId"]] = {"nostro": ids[0], "nome": nome, "sync": "ACTIVE", "lista": cfg["sigla"],
                                                   "quando": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}
                             salva_stato(stato)
-                    await sincronizza(api, lista["listId"], tutte, stato)
+                    await sincronizza(api, cfg, lista["listId"], tutte, stato)
                 salva_sessione(api, ultimo)
                 errori = 0
             except Exception as e:  # noqa: BLE001

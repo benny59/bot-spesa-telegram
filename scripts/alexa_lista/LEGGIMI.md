@@ -20,3 +20,5 @@ Poi riporta su Alexa i cambiamenti fatti da noi, solo quando lo stato dell'artic
 ## File di questa cartella
 `poll.py` e `check_alexa.sh` (stanno in `~/alexa_poll/` sull'A51), `installa.sh` (ambiente Python 3.13), `login.py` (sessione Amazon, da lanciare
 su un computer), `crea_ax.rb` (ospite AX e token). Procedura completa di ripristino e note: `documenti/RIPRISTINO_A51.md`, sezione "Lista della spesa di Alexa".
+
+`crea_token_marco.rb`: token a nome di Marco per la lista Alexa "personale" -> sua lista personale (poll.py, voce `personale` in `LISTE`).

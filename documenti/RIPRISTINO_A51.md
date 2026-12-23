@@ -90,11 +90,13 @@ Il collegamento `10-daze-start` si sposta solo con `su` (contesto SELinux divers
 (id 2100000000). Poi riporta su Alexa quello che cambia da noi, **solo quando lo stato dell'articolo cambia**: comprato → voce completata; cancellato o
 passata la scopetta → voce cancellata; comprato tolto → voce riattivata. Quello che si fa a mano su Alexa non viene mai riscritto. Il gruppo SPESA ha le
 notifiche delle operazioni spente (`notifiche_operazioni = 0`, scelta del 23/12): le voci di Alexa entrano **senza messaggio** in Telegram.
+Stesso meccanismo per la lista Alexa chiamata **"personale"** (creata a voce: "aggiungi ... a lista personale"): le voci entrano nella lista
+personale di Marco (gruppo 0, topic 0, categoria Alexa, a suo nome, senza messaggi) con un secondo token, `~/spesa/.alexa_token_marco`.
 Parte dalla crontab (`@reboot sleep 45` e ogni 10 minuti `check_alexa.sh`, idempotente). Il log è `~/alexa_poll/poll.log`: scrive solo quando c'è
 qualcosa di nuovo, più una riga all'ora; dopo 5 errori di fila il poller esce e il controllo di cron lo riavvia.
 
 **Cosa NON è nel backup** (`a51_config` non copia `~/alexa_poll`): l'ambiente Python (`v313`), la **sessione Amazon** (`login_it.json`), lo stato
-(`stato.json`, l'abbinamento voce Alexa ↔ articolo) e il file del token (`~/spesa/.alexa_token_ax`). Il database invece sì: l'ospite AX e l'impronta del
+(`stato.json`, l'abbinamento voce Alexa ↔ articolo) e i file dei token (`~/spesa/.alexa_token_ax`, `.alexa_token_marco`). Il database invece sì: l'ospite AX e l'impronta del
 suo token tornano con `spesa.db`, ma il token in chiaro no, quindi se ne emette uno nuovo. Se `stato.json` va perso, le voci Alexa ancora attive
 verrebbero reimportate (doppioni): prima di riavviare il poller conviene completarle su Alexa o ripristinare il file.
 
@@ -109,6 +111,7 @@ verrebbero reimportate (doppioni): prima di riavviare il poller conviene complet
    password e codice a 6 cifre dell'app di autenticazione; SMS e passkey non bastano, quindi la verifica in due passaggi dell'account deve avere l'app).
    Poi `scp login_it.json <A51>:alexa_poll/` e `chmod 600`. Controllo: `python login.py leggi` elenca le liste e segna quella che importa.
 4. **Token di AX**: `ruby ~/spesa/scripts/alexa_lista/crea_ax.rb` (crea l'ospite AX se manca e scrive `~/spesa/.alexa_token_ax`, chmod 600; si ferma se il file esiste).
+   Poi `ruby ~/spesa/scripts/alexa_lista/crea_token_marco.rb` per il token della lista personale (`~/spesa/.alexa_token_marco`); senza, quella lista viene saltata e nel log compare "manca il token".
 5. `sh ~/alexa_poll/check_alexa.sh`, poi `tail ~/alexa_poll/poll.log`: deve comparire `avviato: ... voci importate: N`. Prova a voce: "Alexa, aggiungi pane" →
    entro 2 minuti l'articolo `pane` con categoria Alexa e autore AX; cancellarlo in PWA → sparisce dalla lista Alexa entro 2 minuti.
 
@@ -123,7 +126,7 @@ cambiata la lista predefinita di Alexa. Nessun avviso Telegram in questi casi (n
   (Alexa app → Privacy → Rivedi cronologia vocale), non leggibile con questa sessione (403).
 - Il tipo `SHOP` è la lista predefinita (la libreria la chiama "Shop"); le altre sono `TODO` e `CUSTOM`. Oltre 100 voci richiederebbero la paginazione (`nextToken`).
 - Home Assistant sul Raspberry (32 bit, fermo a 2025.10.3) non può usare l'integrazione Alexa: non c'entra col poller.
-- `~/spesa/.alexa_token_ax` sta nella cartella del repo: è escluso da git solo localmente (`.git/info/exclude`), da rifare dopo un nuovo `git clone`.
+- `~/spesa/.alexa_token_ax` e `.alexa_token_marco` stanno nella cartella del repo: è escluso da git solo localmente (`.git/info/exclude`), da rifare dopo un nuovo `git clone`.
 - Rollback dell'installazione: togliere le 2 righe di `check_alexa.sh` dalla crontab, `rm -rf ~/alexa_poll`, `pkg uninstall python3.13`, revocare il token di AX.
 
 ## Impostazioni di Android
