@@ -16,3 +16,7 @@ Poi riporta su Alexa i cambiamenti fatti da noi, solo quando lo stato dell'artic
 - **Stato**: `~/alexa_poll/stato.json`, per ogni voce Alexa importata l'id dell'articolo nostro e l'ultimo stato riportato (`sync`).
 - **Rollback**: `~/alexa_poll/rollback/` (pacchetti di prima, crontab di prima). Disinstallare: togliere le 2 righe dalla crontab,
   `rm -rf ~/alexa_poll`, `pkg uninstall python3.13`, revocare il token 9.
+
+## File di questa cartella
+`poll.py` e `check_alexa.sh` (stanno in `~/alexa_poll/` sull'A51), `installa.sh` (ambiente Python 3.13), `login.py` (sessione Amazon, da lanciare
+su un computer), `crea_ax.rb` (ospite AX e token). Procedura completa di ripristino e note: `documenti/RIPRISTINO_A51.md`, sezione "Lista della spesa di Alexa".

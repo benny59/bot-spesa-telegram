@@ -25,6 +25,7 @@ Restano a mano: rete e router, Tailscale, impostazioni di Android. I passi qui s
 
 ## Cosa NON è nel backup
 I repository (`spesa`, `daze`, `architetti`, ...: si riprendono da GitHub), la cache RSS, le foto in cache, i log, le copie `pre_*.db`.
+Anche `~/alexa_poll/` (sessione Amazon, ambiente Python, stato) e `~/spesa/.alexa_token_ax`: vedi la sezione "Lista della spesa di Alexa".
 
 ## Passi
 1. **Termux e Termux:API, Termux:Boot** dai loro APK (F-Droid/GitHub), poi `pkg update`. Android con Magisk (root).
@@ -82,6 +83,48 @@ Copia sul NAS (fuori dalla rotazione automatica, resta finché non si cancella):
 Per usarla: `rsync -a rsync://rsync@100.72.123.32/rsync/spesa/rollback_boot/backup_boot_2026-12-21 ~/spesa/` (password del NAS), poi `sh ~/spesa/backup_boot_2026-12-21/ripristina.sh`.
 Gli script tolti da `~/.termux/boot/` stanno in `~/.termux/boot.disattivati/`: **non rinominarli, spostarli** (Termux:Boot e Magisk eseguono ogni file della cartella).
 Il collegamento `10-daze-start` si sposta solo con `su` (contesto SELinux diverso).
+
+## Lista della spesa di Alexa (dal 23/12/2026)
+**Cosa fa.** Un poller sull'A51 (`~/alexa_poll/`, codice in `scripts/alexa_lista/`) legge ogni 30 secondi la lista della spesa predefinita di Alexa
+(tipo `SHOP`) e importa le voci nuove nel gruppo SPESA (id 17), topic 0 (quello chiamato "Omegna"), con la categoria `Alexa`, a nome dell'ospite **AX**
+(id 2100000000). Poi riporta su Alexa quello che cambia da noi, **solo quando lo stato dell'articolo cambia**: comprato → voce completata; cancellato o
+passata la scopetta → voce cancellata; comprato tolto → voce riattivata. Quello che si fa a mano su Alexa non viene mai riscritto. Il gruppo SPESA ha le
+notifiche delle operazioni spente (`notifiche_operazioni = 0`, scelta del 23/12): le voci di Alexa entrano **senza messaggio** in Telegram.
+Parte dalla crontab (`@reboot sleep 45` e ogni 10 minuti `check_alexa.sh`, idempotente). Il log è `~/alexa_poll/poll.log`: scrive solo quando c'è
+qualcosa di nuovo, più una riga all'ora; dopo 5 errori di fila il poller esce e il controllo di cron lo riavvia.
+
+**Cosa NON è nel backup** (`a51_config` non copia `~/alexa_poll`): l'ambiente Python (`v313`), la **sessione Amazon** (`login_it.json`), lo stato
+(`stato.json`, l'abbinamento voce Alexa ↔ articolo) e il file del token (`~/spesa/.alexa_token_ax`). Il database invece sì: l'ospite AX e l'impronta del
+suo token tornano con `spesa.db`, ma il token in chiaro no, quindi se ne emette uno nuovo. Se `stato.json` va perso, le voci Alexa ancora attive
+verrebbero reimportate (doppioni): prima di riavviare il poller conviene completarle su Alexa o ripristinare il file.
+
+**Rifarla su un telefono nuovo**, dopo aver ripristinato crontab e repository (`~/spesa`), nell'ordine:
+1. `pkg install tur-repo` se manca, poi `pkg install python3.13` (26 MB). Il Python di sistema resta il 3.12: la libreria vuole il 3.13 o superiore.
+2. `mkdir -p ~/alexa_poll && cp ~/spesa/scripts/alexa_lista/{poll.py,check_alexa.sh,installa.sh} ~/alexa_poll/ && sh ~/alexa_poll/installa.sh`
+   crea l'ambiente `v313` con `aioamazondevices==18.4.1` e le dipendenze in Python puro. Due stampelle, entrambe volute: un sostituto di `meteorjson`
+   in `site-packages` (altrimenti servirebbe Rust, 590 MB) e un finto `pyexpat` usato solo mentre gira `pip`, perché il `pyexpat` di TUR non carica con
+   la libexpat del telefono (per questo `ensurepip` fallisce e il venv nasce senza pip). Non aggiornare `libexpat` da solo: è usata da `git`, `python3.12`
+   e `dbus` e farebbe un aggiornamento parziale. Fine dello script: `IMPORT OK senza stub`.
+3. **Sessione Amazon**, su un computer con Python 3.13+ e `pip install aioamazondevices==18.4.1`: `python scripts/alexa_lista/login.py login` (email,
+   password e codice a 6 cifre dell'app di autenticazione; SMS e passkey non bastano, quindi la verifica in due passaggi dell'account deve avere l'app).
+   Poi `scp login_it.json <A51>:alexa_poll/` e `chmod 600`. Controllo: `python login.py leggi` elenca le liste e segna quella che importa.
+4. **Token di AX**: `ruby ~/spesa/scripts/alexa_lista/crea_ax.rb` (crea l'ospite AX se manca e scrive `~/spesa/.alexa_token_ax`, chmod 600; si ferma se il file esiste).
+5. `sh ~/alexa_poll/check_alexa.sh`, poi `tail ~/alexa_poll/poll.log`: deve comparire `avviato: ... voci importate: N`. Prova a voce: "Alexa, aggiungi pane" →
+   entro 30 secondi l'articolo `pane` con categoria Alexa e autore AX; cancellarlo in PWA → sparisce dalla lista Alexa entro 30 secondi.
+
+**Se smette di funzionare.** Guardare `poll.log`: `errore ... HTTP 401/403` o `CannotAuthenticate` = sessione Amazon scaduta o invalidata (password cambiata, nuova
+verifica di sicurezza): rifare il passo 3 (**una volta sola**: tentativi ripetuti fanno scattare captcha e controlli sull'account). `lista SHOP non trovata`:
+cambiata la lista predefinita di Alexa. Nessun avviso Telegram in questi casi (non ancora implementato).
+
+**Cose imparate il 23/12/2026** (servono se la libreria si aggiorna o Amazon cambia qualcosa):
+- La pagina di accesso di **amazon.it dà 404** ai parametri di amazon.com: servono `openid.return_to` su amazon.it e `assoc_handle`/`pageId` con suffisso `_it`
+  (impostati a mano in `login.py`). Con la sola `pyalexatodo setup` l'accesso si ferma su `/ax/claim` o 404.
+- La lista Alexa **non dice chi ha parlato** (`source`/`itemOrigin` vuoti). Il riconoscimento della voce si vede solo nella cronologia vocale
+  (Alexa app → Privacy → Rivedi cronologia vocale), non leggibile con questa sessione (403).
+- Il tipo `SHOP` è la lista predefinita (la libreria la chiama "Shop"); le altre sono `TODO` e `CUSTOM`. Oltre 100 voci richiederebbero la paginazione (`nextToken`).
+- Home Assistant sul Raspberry (32 bit, fermo a 2025.10.3) non può usare l'integrazione Alexa: non c'entra col poller.
+- `~/spesa/.alexa_token_ax` sta nella cartella del repo: è escluso da git solo localmente (`.git/info/exclude`), da rifare dopo un nuovo `git clone`.
+- Rollback dell'installazione: togliere le 2 righe di `check_alexa.sh` dalla crontab, `rm -rf ~/alexa_poll`, `pkg uninstall python3.13`, revocare il token di AX.
 
 ## Impostazioni di Android
 Non si ripristinano da file: `a51_android_*.tar.gz` serve da riferimento per rifarle a mano. Le più importanti (stato del 19/12/2026):
