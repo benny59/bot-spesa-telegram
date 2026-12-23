@@ -2185,7 +2185,7 @@ end
 
         next if nome.empty?
 
-        esiste = DB.get_first_value("SELECT id FROM items WHERE gruppo_id = ? AND topic_id = ? AND LOWER(nome) = ? AND comprato = ''", [gruppo_id, topic_id, nome_db.downcase])
+        esiste = DB.get_first_value("SELECT id FROM items WHERE gruppo_id = ? AND topic_id = ? AND LOWER(nome) = ? AND comprato = '' AND deleted = 0", [gruppo_id, topic_id, nome_db.downcase])
         # stesso GTIN già attivo in questa lista (con un altro nome): è lo stesso prodotto, si completa quello
         # senza ridargli un nome e senza toccare una categoria già scelta.
         gia_per_gtin = !esiste && gtin ? DB.get_first_value(
