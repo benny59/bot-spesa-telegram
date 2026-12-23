@@ -857,6 +857,9 @@ post '/lista' do
   picture_file_name = body['picture_file_name'].to_s.strip
   foto_url  = body['foto_url'].to_s.strip
   user_id   = body['user_id']&.to_i || 0
+  # avviso: testo mandato al gruppo al posto del solito "X ha aggiunto: ..." (stringa vuota = nessun avviso).
+  # Lo usano le importazioni automatiche (es. lista Alexa); senza il campo l'avviso resta quello di sempre.
+  avviso_scelto = body['avviso'].is_a?(String) ? body['avviso'].strip : nil
 
   halt 400, { error: 'items non validi' }.to_json unless items.nil? || items.is_a?(Array)
   halt 400, { error: 'parametri mancanti' }.to_json if gruppo_id.nil? || (testo.empty? && !items.is_a?(Array))
@@ -903,14 +906,14 @@ post '/lista' do
   senza_foto = negozio ? item_ids.reject { |id| DB.get_first_value("SELECT 1 FROM item_images WHERE item_id = ?", [id]) } : item_ids
   foto_allegata = allega_foto_da_url(senza_foto, user_id, foto_url)
 
-  if gruppo_id != 0 && user_id != 0
+  if gruppo_id != 0 && user_id != 0 && avviso_scelto != ''
     nome_utente = DB.get_first_value("SELECT first_name FROM user_names WHERE user_id = ?", [user_id]) || 'Utente'
     descrizione = if items
       CGI.escapeHTML("#{item_ids.size} ingredienti#{categoria_effimera.empty? ? '' : " per #{categoria_effimera}"}")
     else
       testo
     end
-    notifica_gruppo(gruppo_id, topic_id, "\u2795 <b>#{nome_utente}</b> ha aggiunto: #{descrizione}")
+    notifica_gruppo(gruppo_id, topic_id, avviso_scelto ? CGI.escapeHTML(avviso_scelto) : "\u2795 <b>#{nome_utente}</b> ha aggiunto: #{descrizione}")
   end
 
   status 201
