@@ -1,6 +1,6 @@
 # Lista della spesa di Alexa -> topic Omegna (categoria Alexa)
 
-Sull'A51 in `~/alexa_poll/` (non in `~/spesa`): `poll.py` ogni 30 s legge la lista della spesa di Alexa e importa le voci nuove con `POST /lista`, a nome dell'ospite **AX** (id 2100000000),
+Sull'A51 in `~/alexa_poll/` (non in `~/spesa`): `poll.py` ogni 120 s legge la lista della spesa di Alexa e importa le voci nuove con `POST /lista`, a nome dell'ospite **AX** (id 2100000000),
 con `avviso: "Alexa ha inserito <nome>"` (testo al posto del messaggio standard; l'API deve avere il campo `avviso`).
 Poi riporta su Alexa i cambiamenti fatti da noi, solo quando lo stato dell'articolo cambia: comprato -> voce completata; cancellato
 (o passata la scopetta) -> voce cancellata; comprato tolto -> voce riattivata. Quello che si fa a mano su Alexa non viene riscritto. `check_alexa.sh` lo avvia se non gira: è chiamato dalla crontab

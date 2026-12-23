@@ -14,4 +14,4 @@ fi
 
 echo "$(date '+%Y-%m-%d %H:%M:%S') poller non attivo, avvio..." >> "$LOG"
 termux-wake-lock 2>/dev/null
-INTERVALLO=30 MAX_MIN=0 setsid nohup "$CASA/v313/bin/python" -u poll.py >> "$LOG" 2>&1 </dev/null &
+INTERVALLO=120 MAX_MIN=0 setsid nohup "$CASA/v313/bin/python" -u poll.py >> "$LOG" 2>&1 </dev/null &

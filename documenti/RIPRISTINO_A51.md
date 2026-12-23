@@ -85,7 +85,7 @@ Gli script tolti da `~/.termux/boot/` stanno in `~/.termux/boot.disattivati/`: *
 Il collegamento `10-daze-start` si sposta solo con `su` (contesto SELinux diverso).
 
 ## Lista della spesa di Alexa (dal 23/12/2026)
-**Cosa fa.** Un poller sull'A51 (`~/alexa_poll/`, codice in `scripts/alexa_lista/`) legge ogni 30 secondi la lista della spesa predefinita di Alexa
+**Cosa fa.** Un poller sull'A51 (`~/alexa_poll/`, codice in `scripts/alexa_lista/`) legge ogni 2 minuti la lista della spesa predefinita di Alexa
 (tipo `SHOP`) e importa le voci nuove nel gruppo SPESA (id 17), topic 0 (quello chiamato "Omegna"), con la categoria `Alexa`, a nome dell'ospite **AX**
 (id 2100000000). Poi riporta su Alexa quello che cambia da noi, **solo quando lo stato dell'articolo cambia**: comprato → voce completata; cancellato o
 passata la scopetta → voce cancellata; comprato tolto → voce riattivata. Quello che si fa a mano su Alexa non viene mai riscritto. Il gruppo SPESA ha le
@@ -110,7 +110,7 @@ verrebbero reimportate (doppioni): prima di riavviare il poller conviene complet
    Poi `scp login_it.json <A51>:alexa_poll/` e `chmod 600`. Controllo: `python login.py leggi` elenca le liste e segna quella che importa.
 4. **Token di AX**: `ruby ~/spesa/scripts/alexa_lista/crea_ax.rb` (crea l'ospite AX se manca e scrive `~/spesa/.alexa_token_ax`, chmod 600; si ferma se il file esiste).
 5. `sh ~/alexa_poll/check_alexa.sh`, poi `tail ~/alexa_poll/poll.log`: deve comparire `avviato: ... voci importate: N`. Prova a voce: "Alexa, aggiungi pane" →
-   entro 30 secondi l'articolo `pane` con categoria Alexa e autore AX; cancellarlo in PWA → sparisce dalla lista Alexa entro 30 secondi.
+   entro 2 minuti l'articolo `pane` con categoria Alexa e autore AX; cancellarlo in PWA → sparisce dalla lista Alexa entro 2 minuti.
 
 **Se smette di funzionare.** Guardare `poll.log`: `errore ... HTTP 401/403` o `CannotAuthenticate` = sessione Amazon scaduta o invalidata (password cambiata, nuova
 verifica di sicurezza): rifare il passo 3 (**una volta sola**: tentativi ripetuti fanno scattare captcha e controlli sull'account). `lista SHOP non trovata`:

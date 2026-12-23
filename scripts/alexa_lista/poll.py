@@ -10,7 +10,7 @@ Noi -> Alexa: per le voci importate guarda l'articolo nostro (database in sola l
 
 Stato in ~/alexa_poll/stato.json: {"<id voce Alexa>": {"nostro": id articolo, "nome", "quando", "sync": ACTIVE|COMPLETE|DELETED}}
 
-Variabili: INTERVALLO (s, default 30), MAX_MIN (durata massima, default 0 = senza limite), DRY=1 (nessuna scrittura).
+Variabili: INTERVALLO (s, default 120), MAX_MIN (durata massima, default 0 = senza limite), DRY=1 (nessuna scrittura).
 Avvio: da crontab, tramite check_alexa.sh (@reboot e ogni 10 minuti).
 """
 import asyncio, json, os, sqlite3, tempfile, time, urllib.request
@@ -33,7 +33,7 @@ USER_ID = 2100000000  # ospite "AX"
 AUTORI_ARTICOLI = (2100000000, 238095683)  # AX, e Marco (le prime due voci importate nella prova)
 API = "http://127.0.0.1:4568/lista"
 BASE = "https://www.amazon.it/alexashoppinglists/api/v2"
-INTERVALLO = int(os.environ.get("INTERVALLO", "30"))
+INTERVALLO = int(os.environ.get("INTERVALLO", "120"))
 MAX_MIN = int(os.environ.get("MAX_MIN", "0"))
 DRY = os.environ.get("DRY") == "1"
 BATTITO = 3600  # secondi: una riga di "sto girando" all'ora, per non riempire il log
