@@ -42,7 +42,7 @@ function toast(message) {
   // il server dice perché una funzione manca: meglio di "Errore 501"
   if (/^Errore 501$/.test(message) && window.__messaggio501) message = window.__messaggio501;
   const el = $('#toast');
-  el.textContent = message;
+  el.textContent = t(message);
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, message.length > 50 ? 6000 : 3000);
@@ -68,8 +68,8 @@ async function api(path, { method = 'GET', body, query } = {}) {
     cache: 'no-store'
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) throw new AuthError('Non autorizzato');
-  if (!res.ok) throw Object.assign(new Error(data.error || `Errore ${res.status}`), { status: res.status });
+  if (res.status === 401) throw new AuthError(t('Non autorizzato'));
+  if (!res.ok) throw Object.assign(new Error(data.error || t('Errore {0}', res.status)), { status: res.status });
   return data;
 }
 
@@ -84,8 +84,8 @@ async function apiUpload(path, { query, file, field = 'file' } = {}) {
 
   const res = await fetch(url, { method: 'POST', headers, body: form, cache: 'no-store' });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) throw new AuthError('Non autorizzato');
-  if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+  if (res.status === 401) throw new AuthError(t('Non autorizzato'));
+  if (!res.ok) throw new Error(data.error || t('Errore {0}', res.status));
   return data;
 }
 
@@ -95,7 +95,7 @@ async function fetchBlobUrl(path) {
   const headers = {};
   if (state.auth?.token) headers.Authorization = `Bearer ${state.auth.token}`;
   const res = await fetch(path, { headers, cache: 'no-store' });
-  if (res.status === 401) throw new AuthError('Non autorizzato');
+  if (res.status === 401) throw new AuthError(t('Non autorizzato'));
   if (!res.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
@@ -107,12 +107,12 @@ async function fetchProductInfo(gtin) {
   const headers = {};
   if (state.auth?.token) headers.Authorization = `Bearer ${state.auth.token}`;
   const res = await fetch(`/prodotti/${encodeURIComponent(gtin)}/anteprima`, { headers, cache: 'no-store' });
-  if (res.status === 401) throw new AuthError('Non autorizzato');
+  if (res.status === 401) throw new AuthError(t('Non autorizzato'));
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = data.found === false
-      ? 'Prodotto non trovato su OpenFoodFacts.'
-      : (data.error || `Errore ${res.status}`);
+      ? t('Prodotto non trovato su OpenFoodFacts.')
+      : (data.error || t('Errore {0}', res.status));
     return { ok: false, message };
   }
   return { ok: true, data };
@@ -123,7 +123,7 @@ function handleError(err) {
     logout();
     return;
   }
-  toast(navigator.onLine ? err.message : 'Sei offline');
+  toast(navigator.onLine ? err.message : t('Sei offline'));
 }
 
 // ---------- login ----------
@@ -143,7 +143,7 @@ function pinConAccesso() {
   const bot = Fonti.bot();
   if (bot?.token) { // il PIN resta da parte: serve se l'accesso salvato non vale più
     history.replaceState(null, '', location.pathname);
-    toast(`Questo dispositivo è già collegato come ${bot.utente || '?'}`);
+    toast(t('Questo dispositivo è già collegato come {0}', bot.utente || '?'));
   } else showLogin(); // collegato solo ad Altervista: si aggiunge l'A51
 }
 
@@ -177,7 +177,7 @@ async function apiLight(azione, parametri = {}, token = '') {
     throw new Error(`Altervista non raggiungibile (${err.message}). Indirizzo: ${light.url} - App aperta da: ${location.origin}`);
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.errore || `Errore ${res.status}`);
+  if (!res.ok) throw new Error(data.errore || t('Errore {0}', res.status));
   return data;
 }
 
@@ -194,7 +194,7 @@ async function collegaBot(pin) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin })
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+  if (!res.ok) throw new Error(data.error || t('Errore {0}', res.status));
   Fonti.imposta(bot.indice, { token: data.api_token || '-', userId: data.user_id, utente: data.first_name });
 }
 
@@ -214,7 +214,7 @@ async function dopoAccesso() {
 }
 
 function mostraErroreLogin(err) {
-  $('#login-error').textContent = err.message;
+  $('#login-error').textContent = t(err.message);
   $('#login-error').hidden = false;
 }
 
@@ -228,11 +228,11 @@ $('#login-form').addEventListener('submit', async (e) => {
       await collegaBot(pin);
     } else {
       const codice = (testo.match(/[a-f0-9]{32}/) || [])[0];
-      if (!codice) throw new Error('Scrivi il PIN di 6 cifre (A51) o incolla il link di invito (Altervista)');
+      if (!codice) throw new Error(t('Scrivi il PIN di 6 cifre (A51) o incolla il link di invito (Altervista)'));
       const info = await apiLight('invito_info', { codice });
       let nome = '';
       if (info.nuovo) {
-        nome = (prompt('Come ti chiami?') || '').trim();
+        nome = (prompt(t('Come ti chiami?')) || '').trim();
         if (!nome) return;
       }
       await collegaLight((await apiLight('invito_accetta', { codice, nome })).token);
@@ -278,7 +278,7 @@ function logout() {
 
 // ---------- gruppi e topic ----------
 
-const VISTE = { oggi: '🔥 Oggi', tutti: 'Tutti gli articoli', miei: 'I miei articoli' };
+const VISTE = { oggi: t('🔥 Oggi'), tutti: t('Tutti gli articoli'), miei: t('I miei articoli') };
 const PALETTE = ['#1976D2', '#2E7D32', '#00695C', '#E65100', '#C62828', '#6A1B9A', '#283593', '#4E342E'];
 
 function contextColor(gruppoId, topicId) {
@@ -287,11 +287,13 @@ function contextColor(gruppoId, topicId) {
 }
 
 async function loadGruppi() {
-  state.gruppi = await api('/gruppi', { query: { user_id: state.auth.userId } });
+  // La lista personale (id 0) ha un nome fisso dato dal server: è l'unico da tradurre.
+  state.gruppi = (await api('/gruppi', { query: { user_id: state.auth.userId } })).map((g) => (g.id === 0 ? { ...g, nome: t(g.nome) } : g));
   save('spesa.gruppi', state.gruppi);
   const entries = await Promise.all(state.gruppi.map(async (g) => {
     const topics = await api('/topics', { query: { gruppo_id: g.id } }).catch(() => []);
-    return [g.id, topics];
+    // Il topic 0 senza nome proprio si chiama "Principale" (lo dà il server): si traduce solo quello.
+    return [g.id, topics.map((x) => (x.topic_id === 0 && x.nome === 'Principale' ? { ...x, nome: t(x.nome) } : x))];
   }));
   state.topics = Object.fromEntries(entries);
   save('spesa.topics', state.topics);
@@ -344,13 +346,13 @@ function listCount(gruppoId, topicId) {
 }
 
 function renderNav() {
-  $('#nav-user').textContent = state.auth ? `Collegato come ${state.auth.firstName}` : '';
+  $('#nav-user').textContent = state.auth ? t('Collegato come {0}', state.auth.firstName) : '';
   const viste = Object.entries(VISTE).map(([key, label]) => {
     const n = state.conteggi[key];
     const count = n === null || n === undefined ? '' : `<span class="count">${n}</span>`;
     return `<li><button class="${state.sel.vista === key ? 'active' : ''}" data-vista="${key}">${label}${count}</button></li>`;
   }).join('');
-  $('#nav-list').innerHTML = `<li><div class="gruppo">Viste</div><ul>${viste}</ul></li>` + state.gruppi.map((g) => {
+  $('#nav-list').innerHTML = `<li><div class="gruppo">${t('Viste')}</div><ul>${viste}</ul></li>` + state.gruppi.map((g) => {
     const topics = state.topics[g.id] || [{ topic_id: 0, nome: 'Principale' }];
     if (topics.length === 1) {
       const t = topics[0];
@@ -415,11 +417,11 @@ async function gruppoNonPiuMio(sel, err) {
   state.items = [];
   await loadGruppi().catch(() => {});
   const cambiato = state.sel.gruppoId !== sel.gruppoId || state.sel.topicId !== sel.topicId;
-  const avviso = state.gruppi.length ? err.message : 'Nessun gruppo attivo: sei in pausa o non sei ancora in un gruppo. Chiedi al gestore.';
-  $('#offline').textContent = avviso;
+  const avviso = state.gruppi.length ? err.message : t('Nessun gruppo attivo: sei in pausa o non sei ancora in un gruppo. Chiedi al gestore.');
+  $('#offline').textContent = t(avviso);
   $('#offline').hidden = state.gruppi.length > 0;
   if (cambiato && state.gruppi.length) {
-    toast(`${err.message}: passo a un altro gruppo`);
+    toast(t('{0}: passo a un altro gruppo', t(err.message)));
     refreshAgain = true;
   }
   render();
@@ -446,8 +448,8 @@ async function doRefresh() {
     if (err.status === 403 || err.status === 404) return gruppoNonPiuMio(sel, err);
     const at = load(`${cacheKey()}.at`);
     $('#offline').textContent = at
-      ? `Server non raggiungibile: lista aggiornata alle ${new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
-      : 'Server non raggiungibile';
+      ? t('Server non raggiungibile: lista aggiornata alle {0}', new Date(at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }))
+      : t('Server non raggiungibile');
     $('#offline').hidden = false;
   }
 }
@@ -470,10 +472,10 @@ function categoriaLabel(item) {
 }
 
 function sectionLabel(item) {
-  if (item.deleted) return 'Cancellati';
-  if (item.comprato) return 'Nel carrello';
-  if (!item.disponibile) return 'Non disponibili';
-  return categoriaLabel(item) || 'Senza categoria';
+  if (item.deleted) return t('Cancellati');
+  if (item.comprato) return t('Nel carrello');
+  if (!item.disponibile) return t('Non disponibili');
+  return categoriaLabel(item) || t('Senza categoria');
 }
 
 function itemClass(item) {
@@ -501,13 +503,13 @@ function renderItem(item) {
   return `<li class="item ${cls} ${state.pending.has(item.id) ? 'pending' : ''}${state.selezione?.has(item.id) ? ' selected' : ''}" data-id="${item.id}">
     <button class="item-main" data-action="tap">
       ${check}${creator}
-      <span class="item-text"><div class="item-nome">${item.oggi ? '<span class="oggi-badge" title="Oggi">🔥</span> ' : ''}${esc(item.nome)}</div>${categoria}</span>
+      <span class="item-text"><div class="item-nome">${item.oggi ? `<span class="oggi-badge" title="${t('Oggi')}">🔥</span> ` : ''}${esc(item.nome)}</div>${categoria}</span>
       <span class="mark${cls === 'deleted' || cls === '' ? ' mark-del' : ''}">${mark}</span>
       ${buyer}
     </button>
-    ${item.has_foto ? '<button class="icon-btn item-foto" data-action="foto" aria-label="Foto">🖼️</button>' : ''}
-    ${(item.gtin || isWebLink(item.link_url)) ? '<button class="icon-btn item-info" data-action="info" aria-label="Info prodotto">ℹ️</button>' : ''}
-    <button class="icon-btn item-more" data-action="more" aria-label="Azioni">⋯</button>
+    ${item.has_foto ? `<button class="icon-btn item-foto" data-action="foto" aria-label="${t('Foto')}">🖼️</button>` : ''}
+    ${(item.gtin || isWebLink(item.link_url)) ? `<button class="icon-btn item-info" data-action="info" aria-label="${t('Info prodotto')}">ℹ️</button>` : ''}
+    <button class="icon-btn item-more" data-action="more" aria-label="${t('Azioni')}">⋯</button>
   </li>`;
 }
 
@@ -550,11 +552,11 @@ function render() {
   if (state.sel.vista) {
     $('#title-main').textContent = VISTE[state.sel.vista];
     $('#title-sub').textContent = '';
-    $('#add-input').placeholder = destinazione ? `Aggiungi a ${destinazione}…` : 'Aggiungi…';
+    $('#add-input').placeholder = destinazione ? t('Aggiungi a {0}…', destinazione) : t('Aggiungi…');
   } else {
     $('#title-main').textContent = gruppo ? gruppo.nome : 'Spesa';
     $('#title-sub').textContent = gruppo && gruppo.id !== 0 && topic ? topic.nome : '';
-    $('#add-input').placeholder = 'Aggiungi… (più articoli separati da virgola)';
+    $('#add-input').placeholder = t('Aggiungi… (più articoli separati da virgola)');
   }
   renderNav();
   renderLista();
@@ -599,7 +601,7 @@ function tapItem(item) {
     const esito = await api(`/lista/${item.id}/toggle`, {
       method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: user, comprato }
     });
-    if (esito.gia_preso) toast(`Già preso da ${esito.gia_preso}`);
+    if (esito.gia_preso) toast(t('Già preso da {0}', esito.gia_preso));
   });
 }
 
@@ -627,7 +629,7 @@ async function leggiPreferiti() {
 
 function aggiornaVocePreferito(item, backup) {
   const preferito = (backup?.favorites || []).some((f) => preferitoCoincide(f, item));
-  $('#item-preferito').textContent = preferito ? '★ Togli dai preferiti' : '☆ Aggiungi ai preferiti';
+  $('#item-preferito').textContent = preferito ? t('★ Togli dai preferiti') : t('☆ Aggiungi ai preferiti');
 }
 
 function nuovoPreferito(item) {
@@ -661,21 +663,21 @@ async function togglePreferito(item) {
   const aggiunto = !daTogliere;
   backup.favorites = aggiunto ? [...rimasti, nuovoPreferito(item)] : rimasti;
   await salvaBackupPreferiti(backup);
-  toast(aggiunto ? 'Aggiunto ai preferiti' : 'Rimosso dai preferiti');
+  toast(aggiunto ? t('Aggiunto ai preferiti') : t('Rimosso dai preferiti'));
   if (helper.open && helper.tab === 'preferiti') loadHelper();
 }
 
 function openItemMenu(item) {
   menuItem = item;
   $('#item-title').textContent = item.nome;
-  $('#item-foto').textContent = item.has_foto ? '🖼️ Vedi/cambia foto' : '📷 Aggiungi foto';
-  $('#item-disponibile').textContent = item.disponibile ? '🚫 Segna non disponibile' : '✅ Segna disponibile';
+  $('#item-foto').textContent = item.has_foto ? t('🖼️ Vedi/cambia foto') : t('📷 Aggiungi foto');
+  $('#item-disponibile').textContent = item.disponibile ? t('🚫 Segna non disponibile') : t('✅ Segna disponibile');
   aggiornaVocePreferito(item, load('spesa.preferiti'));
   leggiPreferiti().then((backup) => {
     if (menuItem === item && $('#dlg-item').open) aggiornaVocePreferito(item, backup);
   }).catch(() => {});
-  $('#item-oggi').textContent = item.oggi ? '❎ Togli da Oggi' : '🔥 Segna Oggi (urgente)';
-  $('#item-delete').textContent = item.deleted ? '↺ Rimetti in lista' : '🗑️ Elimina';
+  $('#item-oggi').textContent = item.oggi ? t('❎ Togli da Oggi') : t('🔥 Segna Oggi (urgente)');
+  $('#item-delete').textContent = item.deleted ? t('↺ Rimetti in lista') : t('🗑️ Elimina');
   $('#dlg-item').showModal();
 }
 
@@ -793,12 +795,12 @@ function applicaCategoria(body, nome, categoria) {
 
 async function populateEditCategorie(gruppoId, topicId, selected) {
   const sel = $('#edit-item-categoria');
-  sel.innerHTML = `<option value="">${editItems ? '— invariata —' : 'Nessuna categoria'}</option>`;
+  sel.innerHTML = `<option value="">${editItems ? t('— invariata —') : t('Nessuna categoria')}</option>`;
   try {
     const categorie = await api('/categorie', { query: { gruppo_id: gruppoId, topic_id: topicId, user_id: state.auth.userId } });
     sel.innerHTML += categoriaOptions(categorie);
   } catch {
-    // il selettore resta con la sola opzione "Nessuna categoria"
+    // il selettore resta con la sola opzione t("Nessuna categoria")
   }
   // la categoria di partenza resta selezionabile anche se la destinazione non la elenca
   if (selected && ![...sel.options].some((o) => o.value === selected) && editItem?.categoria_nome) {
@@ -840,7 +842,7 @@ $('#edit-item-cancel').addEventListener('click', () => $('#dlg-edit-item').close
 // per qualsiasi altro testo, o se il link non si decodifica, null e il testo resta com'è.
 async function prodottoDaLink(testo) {
   if (!/^https:\/\/\S+$/i.test(testo)) return null;
-  toast('Leggo il link…');
+  toast(t('Leggo il link…'));
   try {
     const r = await api('/import/recipe/preview', { method: 'POST', body: { url: testo } });
     return r.kind === 'product' ? r : null;
@@ -856,7 +858,7 @@ $('#edit-item-form').addEventListener('submit', async (e) => {
   if (!item) return;
 
   let nomeNuovo = $('#edit-item-nome').value.trim();
-  if (!nomeNuovo) return toast('Inserisci un nome');
+  if (!nomeNuovo) return toast(t('Inserisci un nome'));
   // un link di negozio al posto del nome diventa nome, barcode e foto del prodotto
   const prodotto = editItems ? null : await prodottoDaLink(nomeNuovo);
   if (prodotto) nomeNuovo = prodotto.title;
@@ -898,7 +900,7 @@ async function applicaModifica(item, m) {
     const body = { nome: m.nomeBody, user_id: user, ...m.extra };
     if (m.categoriaIdBody !== undefined) body.categoria_id = m.categoriaIdBody;
     const r = await api(`/lista/${item.id}`, { method: 'PATCH', body });
-    if (m.extra?.foto_url && !r.foto) toast('Aggiornato, ma la foto non è stata salvata');
+    if (m.extra?.foto_url && !r.foto) toast(t('Aggiornato, ma la foto non è stata salvata'));
   }
 }
 
@@ -906,7 +908,7 @@ async function applicaModifica(item, m) {
 
 function aggiornaBarraSelezione() {
   document.body.classList.toggle('selecting', Boolean(state.selezione));
-  $('#sel-count').textContent = state.selezione ? `${state.selezione.size} selezionati` : '';
+  $('#sel-count').textContent = state.selezione ? t('{0} selezionati', state.selezione.size) : '';
   $('#sel-edit').disabled = !state.selezione?.size;
   $('#sel-unisci').disabled = (state.selezione?.size || 0) < 2;
 }
@@ -977,7 +979,7 @@ async function applicaMultipla(items, m) {
     }
   }
   items.forEach((i) => state.pending.delete(i.id));
-  if (ok < items.length) toast(`${ok} su ${items.length} aggiornati`);
+  if (ok < items.length) toast(t('{0} su {1} aggiornati', ok, items.length));
   esciSelezione();
   await refreshLista();
 }
@@ -1000,12 +1002,12 @@ async function openUnisciDialog() {
     $('#unisci-nome').value = r.nome;
     $('#unisci-nomi').innerHTML = items.map((i) => `<option value="${esc(i.nome)}">`).join('');
     const parti = [
-      r.gtin ? `Barcode ${r.gtin}` : 'Nessun barcode',
-      r.link_url ? 'link' : '',
-      r.foto ? 'foto' : '',
-      r.categoria_id ? 'categoria' : ''
+      r.gtin ? t('Barcode {0}', r.gtin) : t('Nessun barcode'),
+      r.link_url ? t('link') : '',
+      r.foto ? t('foto') : '',
+      r.categoria_id ? t('categoria') : ''
     ].filter(Boolean);
-    $('#unisci-riepilogo').textContent = `Risultato: ${parti.join(' · ')}`;
+    $('#unisci-riepilogo').textContent = t('Risultato: {0}', parti.join(' · '));
     $('#dlg-unisci').showModal();
   } catch (err) {
     unisciIds = null;
@@ -1026,7 +1028,7 @@ $('#unisci-form').addEventListener('submit', async (e) => {
       method: 'POST',
       body: { gruppo_id: items[0].gruppo_id, user_id: state.auth.userId, ids: unisciIds, nome: $('#unisci-nome').value.trim() }
     });
-    toast('Articoli uniti');
+    toast(t('Articoli uniti'));
     esciSelezione();
     await refreshLista();
   } catch (err) {
@@ -1083,7 +1085,7 @@ async function uploadFoto(file) {
     resetFotoPreview();
     await showFotoPreview(item.id);
     $('#foto-delete').hidden = false;
-    toast('📷 Foto salvata');
+    toast(t('📷 Foto salvata'));
     refreshLista();
   } catch (err) {
     $('#foto-loading').hidden = true;
@@ -1124,13 +1126,13 @@ document.addEventListener('paste', (e) => {
 });
 
 $('#foto-delete').addEventListener('click', async () => {
-  if (!fotoItem || !confirm('Rimuovere la foto?')) return;
+  if (!fotoItem || !confirm(t('Rimuovere la foto?'))) return;
   try {
     await api(`/lista/${fotoItem.id}/foto`, { method: 'DELETE', query: { user_id: state.auth.userId } });
     fotoItem.has_foto = false;
     resetFotoPreview();
     $('#foto-delete').hidden = true;
-    toast('🗑️ Foto rimossa');
+    toast(t('🗑️ Foto rimossa'));
     refreshLista();
   } catch (err) {
     handleError(err);
@@ -1210,24 +1212,24 @@ async function decodeImage(blob) {
 async function decodeAndFinish(blob) {
   if (scanBusy) return;
   scanBusy = true;
-  setScanStatus('Decodifico…');
+  setScanStatus(t('Decodifico…'));
   try {
     const r = await decodeImage(blob);
     finishScan(r.codice, r.formato);
   } catch (err) {
     if (err instanceof AuthError) { finishScan(null); return handleError(err); }
-    setScanStatus('Nessun codice trovato, riprova.');
+    setScanStatus(t('Nessun codice trovato, riprova.'));
   } finally {
     scanBusy = false;
   }
 }
 
 // Apre lo scanner; risolve col testo del codice, o null se annullato.
-async function scanBarcode(title = 'Scansiona barcode') {
+async function scanBarcode(title = t('Scansiona barcode')) {
   scanResult = null;
   scanBusy = false;
   $('#scan-title').textContent = title;
-  setScanStatus('Avvio la fotocamera…');
+  setScanStatus(t('Avvio la fotocamera…'));
   $('#scan-shot').hidden = true;
   $('#scan-video').hidden = false;
   $('#dlg-scan').showModal();
@@ -1244,17 +1246,17 @@ async function scanBarcode(title = 'Scansiona barcode') {
     video.srcObject = scanStream;
     await video.play().catch(() => {});
     if (scanDetector) {
-      setScanStatus('Inquadra il codice a barre');
+      setScanStatus(t('Inquadra il codice a barre'));
       detectLoop();
     } else {
-      setScanStatus('Inquadra il codice e premi Scatta');
+      setScanStatus(t('Inquadra il codice e premi Scatta'));
       $('#scan-shot').hidden = false;
     }
   } catch (err) {
     $('#scan-video').hidden = true;
     setScanStatus(err?.name === 'NotAllowedError'
-      ? 'Permesso fotocamera negato: usa "Da foto".'
-      : 'Fotocamera non disponibile: usa "Da foto".');
+      ? t('Permesso fotocamera negato: usa "Da foto".')
+      : t('Fotocamera non disponibile: usa "Da foto".'));
   }
 
   return new Promise((resolve) => { scanResolve = resolve; });
@@ -1319,8 +1321,8 @@ async function leggiLinkNellaBarra() {
   addLink = prodotto.source_url || '';
   addFotoUrl = prodotto.image_url || '';
   const categoriaScelta = preselezionaCategoria($('#add-categoria'), prodotto.categoria);
-  toast(categoriaScelta ? `Prodotto letto, categoria ${prodotto.categoria}: controlla e aggiungi`
-    : addGtin ? 'Prodotto letto: scegli la categoria e aggiungi' : 'Prodotto letto, senza barcode valido: scegli la categoria e aggiungi');
+  toast(categoriaScelta ? t('Prodotto letto, categoria {0}: controlla e aggiungi', prodotto.categoria)
+    : addGtin ? t('Prodotto letto: scegli la categoria e aggiungi') : t('Prodotto letto, senza barcode valido: scegli la categoria e aggiungi'));
   input.focus();
   return true;
 }
@@ -1330,9 +1332,9 @@ $('#add-input').addEventListener('paste', () => setTimeout(() => {
 }, 0));
 
 $('#add-scan').addEventListener('click', async () => {
-  const code = await scanBarcode('Scansiona un prodotto');
+  const code = await scanBarcode(t('Scansiona un prodotto'));
   if (!code) return;
-  if (!/^\d{8,14}$/.test(code)) { toast('Non è un barcode di prodotto'); return; }
+  if (!/^\d{8,14}$/.test(code)) { toast(t('Non è un barcode di prodotto')); return; }
   addGtin = code;
   const input = $('#add-input');
   try {
@@ -1342,9 +1344,9 @@ $('#add-scan').addEventListener('click', async () => {
       const nome = [p.name, p.brand, p.quantity].filter(Boolean)
         .filter((v, i, a) => a.findIndex((w) => w.toLowerCase() === v.toLowerCase()) === i).join(' ');
       input.value = nome;
-      toast('Prodotto trovato: controlla il nome e aggiungi');
+      toast(t('Prodotto trovato: controlla il nome e aggiungi'));
     } else {
-      toast(result.message || 'Prodotto non trovato: scrivi il nome');
+      toast(result.message || t('Prodotto non trovato: scrivi il nome'));
     }
   } catch (err) {
     handleError(err);
@@ -1411,7 +1413,7 @@ function renderCarteList() {
   $('#carte-stampa').hidden = Boolean(scelta) || carteDisponibili.length === 0;
   $('#carte-new').hidden = Boolean(scelta);
   if (scelta) {
-    $('#carte-stampa-crea').textContent = `Crea PDF (${scelta.size})`;
+    $('#carte-stampa-crea').textContent = t('Crea PDF ({0})', scelta.size);
     $('#carte-stampa-crea').disabled = scelta.size === 0;
   }
   $('#carte-pdf-pronto').hidden = !cartePdfFile;
@@ -1441,7 +1443,7 @@ $('#carte-stampa-crea').addEventListener('click', async () => {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${state.auth.token}` }, cache: 'no-store' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Errore ${res.status}`);
+      throw new Error(data.error || t('Errore {0}', res.status));
     }
     const blob = await res.blob();
     // la selezione può essere cambiata o chiusa mentre il server preparava il file
@@ -1461,7 +1463,7 @@ $('#carte-pdf-apri').addEventListener('click', () => {
 $('#carte-pdf-invia').addEventListener('click', async () => {
   const file = cartePdfFile;
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Carte fedeltà' }); return; }
+    try { await navigator.share({ files: [file], title: t('Carte fedeltà') }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
@@ -1506,7 +1508,7 @@ $('#carta-new-cancel').addEventListener('click', chiudiNuovaCarta);
 let cartaNewFormato = null; // formato rilevato dalla scansione, se il codice non è stato modificato a mano
 $('#carta-new-scan').addEventListener('click', async () => {
   // dialog sovrapposti: showModal sopra quello aperto, che resta con i campi compilati
-  const code = await scanBarcode('Scansiona la carta');
+  const code = await scanBarcode(t('Scansiona la carta'));
   if (code) { $('#carta-new-codice').value = code; cartaNewFormato = scanFormato; }
 });
 $('#carta-new-codice').addEventListener('input', () => { cartaNewFormato = null; });
@@ -1523,7 +1525,7 @@ $('#carta-new-form').addEventListener('submit', async (e) => {
         formato: cartaNewFormato
       }
     });
-    toast('Carta salvata');
+    toast(t('Carta salvata'));
     chiudiNuovaCarta();
   } catch (err) {
     handleError(err);
@@ -1588,14 +1590,14 @@ function isYukaLink(url) {
 
 const NUTRISCORE_LABEL = { a: 'A', b: 'B', c: 'C', d: 'D', e: 'E' };
 const NOVA_LABEL = {
-  1: 'NOVA 1 · non trasformato o minimo',
-  2: 'NOVA 2 · ingrediente culinario trasformato',
-  3: 'NOVA 3 · alimento trasformato',
-  4: 'NOVA 4 · alimento ultra-trasformato'
+  1: t('NOVA 1 · non trasformato o minimo'),
+  2: t('NOVA 2 · ingrediente culinario trasformato'),
+  3: t('NOVA 3 · alimento trasformato'),
+  4: t('NOVA 4 · alimento ultra-trasformato')
 };
 
 function fmtNum(n) {
-  return Number(n).toLocaleString('it-IT', { maximumFractionDigits: 1 });
+  return Number(n).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
 }
 
 function resetInfoPanel() {
@@ -1636,7 +1638,7 @@ function renderProductInfo(p) {
   const nutrienti = [
     p.energy_kcal_100g != null ? `Energia: ${fmtNum(p.energy_kcal_100g)} kcal/100g` : null,
     p.sugars_100g != null ? `Zuccheri: ${fmtNum(p.sugars_100g)} g/100g` : null,
-    p.saturated_fat_100g != null ? `Grassi saturi: ${fmtNum(p.saturated_fat_100g)} g/100g` : null,
+    p.saturated_fat_100g != null ? t('Grassi saturi: {0} g/100g', fmtNum(p.saturated_fat_100g)) : null,
     p.salt_100g != null ? `Sale: ${fmtNum(p.salt_100g)} g/100g` : null
   ].filter(Boolean);
   $('#info-nutrienti').innerHTML = nutrienti.map((n) => `<li>${esc(n)}</li>`).join('');
@@ -1672,7 +1674,7 @@ async function openInfoDialog(item) {
   const gtin = (item.gtin || '').trim();
   if (!gtin) {
     if (!yuka && !pagina) {
-      $('#info-empty').textContent = 'Nessuna informazione disponibile per questo articolo.';
+      $('#info-empty').textContent = t('Nessuna informazione disponibile per questo articolo.');
       $('#info-empty').hidden = false;
     }
     return;
@@ -1715,11 +1717,11 @@ async function saveModello({ id, nome, items }) {
   if (state.auth?.token) headers.Authorization = `Bearer ${state.auth.token}`;
 
   const res = await fetch(path, { method: id ? 'PUT' : 'POST', headers, body: JSON.stringify(body), cache: 'no-store' });
-  if (res.status === 401) throw new AuthError('Non autorizzato');
+  if (res.status === 401) throw new AuthError(t('Non autorizzato'));
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = data.messaggio ||
-      (res.status === 409 ? 'Esiste già un modello con questo nome in questo contesto.' : (data.error || `Errore ${res.status}`));
+      (res.status === 409 ? t('Esiste già un modello con questo nome in questo contesto.') : (data.error || t('Errore {0}', res.status)));
     return { ok: false, message };
   }
   return { ok: true };
@@ -1748,8 +1750,8 @@ function renderModelliList() {
         <div class="modello-nome">${esc(m.nome)}</div>
         <div class="modello-articoli muted">${esc(m.items.join(', '))}</div>
       </button>
-      <button class="icon-btn" data-action="modifica" data-id="${m.id}" aria-label="Modifica modello">✏️</button>
-      <button class="icon-btn" data-action="elimina" data-id="${m.id}" aria-label="Elimina modello">🗑️</button>
+      <button class="icon-btn" data-action="modifica" data-id="${m.id}" aria-label="${t('Modifica modello')}">✏️</button>
+      <button class="icon-btn" data-action="elimina" data-id="${m.id}" aria-label="${t('Elimina modello')}">🗑️</button>
     </li>
   `).join('');
 }
@@ -1771,7 +1773,7 @@ async function richiamaModello(modello) {
       body: { gruppo_id: state.sel.gruppoId, topic_id: state.sel.topicId, user_id: state.auth.userId }
     });
     $('#dlg-modelli').close();
-    toast(res.ids?.length ? `📑 "${modello.nome}" aggiunto alla lista` : 'Nessun articolo inserito');
+    toast(res.ids?.length ? t('📑 "{0}" aggiunto alla lista', modello.nome) : t('Nessun articolo inserito'));
     await refreshLista();
   } catch (err) {
     handleError(err);
@@ -1779,12 +1781,12 @@ async function richiamaModello(modello) {
 }
 
 async function eliminaModello(modello) {
-  if (!confirm(`Eliminare il modello "${modello.nome}"?`)) return;
+  if (!confirm(t('Eliminare il modello "{0}"?', modello.nome))) return;
   try {
     await api(`/modelli/${modello.id}`, { method: 'DELETE', query: { user_id: state.auth.userId } });
     modelli = modelli.filter((m) => m.id !== modello.id);
     renderModelliList();
-    toast('🗑️ Modello eliminato');
+    toast(t('🗑️ Modello eliminato'));
   } catch (err) {
     handleError(err);
   }
@@ -1795,14 +1797,14 @@ $('#modelli-new').addEventListener('click', () => openModelloEdit(null));
 
 function renderModelloEditItems() {
   $('#modello-items').innerHTML = modelloEditItems.map((item, i) => (
-    `<li><span class="grow">${esc(item)}</span><button type="button" class="icon-btn" data-idx="${i}" aria-label="Rimuovi articolo">✕</button></li>`
+    `<li><span class="grow">${esc(item)}</span><button type="button" class="icon-btn" data-idx="${i}" aria-label="${t('Rimuovi articolo')}">✕</button></li>`
   )).join('');
 }
 
 function openModelloEdit(modello) {
   modelloEditId = modello ? modello.id : null;
   modelloEditItems = modello ? [...modello.items] : [];
-  $('#modello-edit-title').textContent = modello ? 'Modifica modello' : 'Nuovo modello';
+  $('#modello-edit-title').textContent = modello ? t('Modifica modello') : t('Nuovo modello');
   $('#modello-nome').value = modello ? modello.nome : '';
   $('#modello-nuovo-item').value = '';
   renderModelloEditItems();
@@ -1840,13 +1842,13 @@ $('#modello-edit-cancel').addEventListener('click', () => $('#dlg-modello-edit')
 $('#modello-edit-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const nome = $('#modello-nome').value.trim();
-  if (!nome) return toast('Inserisci un nome modello');
-  if (!modelloEditItems.length) return toast('Il modello deve avere almeno un articolo');
+  if (!nome) return toast(t('Inserisci un nome modello'));
+  if (!modelloEditItems.length) return toast(t('Il modello deve avere almeno un articolo'));
   try {
     const result = await saveModello({ id: modelloEditId, nome, items: modelloEditItems });
     if (!result.ok) return toast(result.message);
     $('#dlg-modello-edit').close();
-    toast('📑 Modello salvato');
+    toast(t('📑 Modello salvato'));
     await openModelliDialog();
   } catch (err) {
     handleError(err);
@@ -1868,7 +1870,7 @@ async function loadCategorie() {
   } catch {
     state.categorie = [];
   }
-  $('#add-categoria').innerHTML = '<option value="">Categoria</option>' + categoriaOptions(state.categorie);
+  $('#add-categoria').innerHTML = `<option value="">${t('Categoria')}</option>` + categoriaOptions(state.categorie);
 }
 
 $('#add-form').addEventListener('submit', async (e) => {
@@ -1892,7 +1894,7 @@ $('#add-form').addEventListener('submit', async (e) => {
   input.disabled = true;
   try {
     const r = await api('/lista', { method: 'POST', body });
-    if (r.esistenti?.length) toast('Già in lista: completato');
+    if (r.esistenti?.length) toast(t('Già in lista: completato'));
     input.value = '';
     addGtin = '';
     addLink = '';
@@ -1926,7 +1928,7 @@ function formatData(value) {
 }
 
 function categoriaRow(nome, effimera) {
-  if (!nome) return 'Senza categoria';
+  if (!nome) return t('Senza categoria');
   return `${effimera ? '◌' : '▣'} ${effimera ? nome.toLowerCase() : nome}`;
 }
 
@@ -1953,7 +1955,7 @@ $('#helper-export').addEventListener('click', async () => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast(`Esportati ${out.favorites.length} preferiti`);
+    toast(t('Esportati {0} preferiti', out.favorites.length));
   } catch (err) {
     handleError(err);
   }
@@ -1984,7 +1986,7 @@ async function fetchHelperRows(tab) {
         key: `c${i.id}`,
         nome: i.nome,
         label: i.nome_display || i.nome,
-        meta: i.conteggio > 0 ? `acquistato ${i.conteggio}×` : '',
+        meta: i.conteggio > 0 ? t('acquistato {0}×', i.conteggio) : '',
         section: categoriaRow(i.categoria_nome, i.categoria_effimera),
         inLista: i.in_lista,
         gtin: i.gtin
@@ -1993,7 +1995,7 @@ async function fetchHelperRows(tab) {
   }
   if (tab === 'catalogo') {
     const q = helper.query.trim();
-    if (q.length < 2) return { rows: [], note: 'Scrivi almeno due caratteri per cercare nel catalogo' };
+    if (q.length < 2) return { rows: [], note: t('Scrivi almeno due caratteri per cercare nel catalogo') };
     const prodotti = await api('/prodotti', { query: { ...dest, user_id: state.auth.userId, query: q } });
     return {
       rows: prodotti.map((p) => ({
@@ -2009,7 +2011,7 @@ async function fetchHelperRows(tab) {
         info: { nome: p.nome, gtin: p.gtin, link_url: p.yuka_url || '', dim: !p.ha_scheda && !p.yuka_url },
         modifica: 'barra'
       })),
-      note: prodotti.length >= 30 ? 'Primi 30 risultati: scrivi di più per restringere' : ''
+      note: prodotti.length >= 30 ? t('Primi 30 risultati: scrivi di più per restringere') : ''
     };
   }
   if (tab === 'storico') {
@@ -2037,7 +2039,7 @@ async function fetchHelperRows(tab) {
     if (err instanceof AuthError) throw err;
     backup = load('spesa.preferiti');
     if (!backup) {
-      return { rows: [], note: 'Nessun preferito: aggiungili dal menu ⋯ di un articolo.' };
+      return { rows: [], note: t('Nessun preferito: aggiungili dal menu ⋯ di un articolo.') };
     }
   }
   const inLista = new Map((await itemsDestinazione())
@@ -2052,7 +2054,7 @@ async function fetchHelperRows(tab) {
       a.description.localeCompare(b.description, 'it')
     ));
   return {
-    note: `Ultimo salvataggio del ${formatData((backup.lastBackupAt || '').replace('T', ' '))} · si aggiungono dal menu ⋯ di un articolo`,
+    note: t('Ultimo salvataggio del {0} · si aggiungono dal menu ⋯ di un articolo', formatData((backup.lastBackupAt || '').replace('T', ' '))),
     rows: favorites.map((f) => {
       const itemId = inLista.get(f.description.trim().toLowerCase());
       return {
@@ -2078,7 +2080,7 @@ async function loadHelper() {
   if (!state.auth || state.sel.gruppoId === null) return;
   const ticket = ++helperLoad;
   const tab = helper.tab;
-  $('#helper-dest').textContent = `Aggiungi a: ${destinazioneLabel()}`;
+  $('#helper-dest').textContent = t('Aggiungi a: {0}', destinazioneLabel());
   try {
     const { rows, note } = await fetchHelperRows(tab);
     if (ticket !== helperLoad) return; // nel frattempo è cambiata scheda o lista
@@ -2088,7 +2090,7 @@ async function loadHelper() {
     if (ticket !== helperLoad) return;
     if (err instanceof AuthError) return handleError(err);
     helper.rows = [];
-    helper.note = navigator.onLine ? `Errore: ${err.message}` : 'Sei offline';
+    helper.note = navigator.onLine ? t('Errore: {0}', t(err.message)) : t('Sei offline');
   }
   renderHelper();
 }
@@ -2112,11 +2114,11 @@ function renderHelper() {
     }
     const cls = `${row.inLista ? 'in-lista' : ''} ${helper.pending.has(row.key) ? 'pending' : ''}`;
     // catalogo e preferiti: ✏️ (modifica) e ℹ️ (Yuka/OpenFood, sbiadito senza dati né link), come nella lista
-    const titoloModifica = row.modifica === 'preferito' ? 'Modifica il preferito (nome, categoria)' : 'Modifica prima di aggiungere';
+    const titoloModifica = row.modifica === 'preferito' ? t('Modifica il preferito (nome, categoria)') : t('Modifica prima di aggiungere');
     const info = row.info
       ? `<button class="icon-btn" data-edit="${esc(row.key)}" aria-label="${titoloModifica}" title="${titoloModifica}">✏️</button>
          ${row.fotoPath ? `<button class="icon-btn" data-foto="${esc(row.key)}" aria-label="Foto" title="Foto">🖼️</button>` : ''}
-         <button class="icon-btn item-info${row.info.dim ? ' dim' : ''}" data-info="${esc(row.key)}" aria-label="Info prodotto">ℹ️</button>`
+         <button class="icon-btn item-info${row.info.dim ? ' dim' : ''}" data-info="${esc(row.key)}" aria-label="${t('Info prodotto')}">ℹ️</button>`
       : '';
     html += `<li${row.info ? ' class="cat-row"' : ''}><button class="sugg ${cls}" data-key="${esc(row.key)}">
       <span class="status">${row.inLista ? '✓' : '+'}</span>
@@ -2126,7 +2128,7 @@ function renderHelper() {
       </span>
     </button>${info}</li>`;
   }
-  if (!helper.rows.length && !helper.note) html = `<li class="muted center">${helper.tab === 'catalogo' ? 'Nessun prodotto trovato' : 'Nessun articolo'}</li>`;
+  if (!helper.rows.length && !helper.note) html = `<li class="muted center">${helper.tab === 'catalogo' ? t('Nessun prodotto trovato') : t('Nessun articolo')}</li>`;
   $('#helper-list').innerHTML = html;
 }
 
@@ -2173,7 +2175,7 @@ async function openFotoSolaLettura(titolo, path) {
   $('#foto-sl-title').textContent = titolo;
   $('#foto-sl-img').hidden = true;
   $('#foto-sl-loading').hidden = false;
-  $('#foto-sl-loading').textContent = 'Carico…';
+  $('#foto-sl-loading').textContent = t('Carico…');
   $('#dlg-foto-sl').showModal();
   try {
     fotoSolaLetturaUrl = await fetchBlobUrl(path);
@@ -2182,7 +2184,7 @@ async function openFotoSolaLettura(titolo, path) {
       $('#foto-sl-img').hidden = false;
       $('#foto-sl-loading').hidden = true;
     } else {
-      $('#foto-sl-loading').textContent = 'Foto non disponibile';
+      $('#foto-sl-loading').textContent = t('Foto non disponibile');
     }
   } catch (err) {
     $('#dlg-foto-sl').close();
@@ -2201,7 +2203,7 @@ async function openEditPreferitoDialog(favorite) {
   const valore = favorite.categoryId > 0 ? String(favorite.categoryId)
     : (favorite.categoryEphemeral && favorite.categoryName ? `e:${favorite.categoryName}` : '');
   const sel = $('#edit-pref-categoria');
-  sel.innerHTML = '<option value="">Nessuna categoria</option>' + categoriaOptions(state.categorie);
+  sel.innerHTML = `<option value="">${t('Nessuna categoria')}</option>` + categoriaOptions(state.categorie);
   if (valore && ![...sel.options].some((o) => o.value === valore)) {
     sel.insertAdjacentHTML('beforeend', `<option value="${esc(valore)}">${valore.startsWith('e:') ? '◌ ' : ''}${esc(favorite.categoryName)}</option>`);
   }
@@ -2233,14 +2235,14 @@ $('#edit-pref-form').addEventListener('submit', async (e) => {
   try {
     const backup = await leggiPreferiti();
     const f = backup.favorites.find((x) => x.id === editPreferito.id);
-    if (!f) { toast('Preferito non trovato'); return; }
+    if (!f) { toast(t('Preferito non trovato')); return; }
     f.description = nome;
     f.categoryId = valore && !valore.startsWith('e:') ? Number(valore) : 0;
     f.categoryName = nomeCat;
     f.categoryEphemeral = valore.startsWith('e:');
     await salvaBackupPreferiti(backup);
     $('#dlg-edit-pref').close();
-    toast('Preferito aggiornato');
+    toast(t('Preferito aggiornato'));
     loadHelper();
   } catch (err) {
     handleError(err);
@@ -2367,7 +2369,7 @@ $('#dlg-menu').addEventListener('close', async () => {
   const action = $('#dlg-menu').returnValue;
   $('#dlg-menu').returnValue = '';
   if (action === 'logout') {
-    if (confirm('Scollegare questo dispositivo?')) logout();
+    if (confirm(t('Scollegare questo dispositivo?'))) logout();
   } else if (action === 'server') {
     window.apriServer?.();
   } else if (action === 'gestione') {
@@ -2402,7 +2404,7 @@ $('#dlg-menu').addEventListener('close', async () => {
 // ---------- lista in PDF (B5): scarico dal server e condivido (o apro) il file ----------
 async function condividiPdf() {
   if (state.sel.vista || state.sel.gruppoId === null || state.sel.gruppoId === undefined) {
-    toast('Apri una lista specifica per creare il PDF');
+    toast(t('Apri una lista specifica per creare il PDF'));
     return;
   }
   try {
@@ -2411,11 +2413,11 @@ async function condividiPdf() {
     url.searchParams.set('topic_id', state.sel.topicId || 0);
     url.searchParams.set('user_id', state.auth.userId);
     const res = await fetch(url, { headers: { Authorization: `Bearer ${state.auth.token}` }, cache: 'no-store' });
-    if (res.status === 404) { toast('Nessun articolo da comprare'); return; }
-    if (!res.ok) throw new Error(`Errore ${res.status}`);
+    if (res.status === 404) { toast(t('Nessun articolo da comprare')); return; }
+    if (!res.ok) throw new Error(t('Errore {0}', res.status));
     const file = new File([await res.blob()], 'lista-spesa.pdf', { type: 'application/pdf' });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Lista della spesa' }); return; }
+      try { await navigator.share({ files: [file], title: t('Lista della spesa') }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     window.open(URL.createObjectURL(file), '_blank');
@@ -2429,7 +2431,7 @@ let listaHtmlBlob = null;
 
 async function preparaListaHtml() {
   if (state.sel.vista || state.sel.gruppoId === null || state.sel.gruppoId === undefined) {
-    toast('Apri una lista specifica per creare la pagina');
+    toast(t('Apri una lista specifica per creare la pagina'));
     return;
   }
   try {
@@ -2438,8 +2440,8 @@ async function preparaListaHtml() {
     url.searchParams.set('topic_id', state.sel.topicId || 0);
     url.searchParams.set('user_id', state.auth.userId);
     const res = await fetch(url, { headers: { Authorization: `Bearer ${state.auth.token}` }, cache: 'no-store' });
-    if (res.status === 404) { toast('Nessun articolo da comprare'); return; }
-    if (!res.ok) throw new Error(`Errore ${res.status}`);
+    if (res.status === 404) { toast(t('Nessun articolo da comprare')); return; }
+    if (!res.ok) throw new Error(t('Errore {0}', res.status));
     listaHtmlBlob = await res.blob();
     $('#dlg-lista-html').showModal();
   } catch (e) {
@@ -2457,7 +2459,7 @@ $('#dlg-lista-html').addEventListener('close', async () => {
   } else if (action === 'invia') {
     const file = new File([blob], 'lista-spesa.html', { type: 'text/html' });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Lista della spesa' }); return; }
+      try { await navigator.share({ files: [file], title: t('Lista della spesa') }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     // niente condivisione di file: scarico il file
@@ -2482,14 +2484,14 @@ async function caricaCategorieImport() {
   const [gruppoId, topicId] = $('#ricetta-destinazione').value.split(':').map(Number);
   const sel = $('#prodotto-categoria');
   const scelta = sel.value;
-  sel.innerHTML = '<option value="">Nessuna categoria</option>';
+  sel.innerHTML = `<option value="">${t('Nessuna categoria')}</option>`;
   try {
     sel.innerHTML += categoriaOptions(await api('/categorie', {
       query: { gruppo_id: gruppoId, topic_id: topicId, user_id: state.auth.userId }
     }));
     sel.value = scelta;
   } catch {
-    // resta la sola opzione "Nessuna categoria"
+    // resta la sola opzione t("Nessuna categoria")
   }
 }
 
@@ -2507,7 +2509,7 @@ $('#ricetta-cancel').addEventListener('click', () => $('#dlg-ricetta').close());
 
 $('#ricetta-leggi').addEventListener('click', async () => {
   const url = $('#ricetta-url').value.trim();
-  if (!url) return toast('Incolla il link');
+  if (!url) return toast(t('Incolla il link'));
   const btn = $('#ricetta-leggi');
   btn.disabled = true;
   try {
@@ -2530,7 +2532,7 @@ $('#ricetta-leggi').addEventListener('click', async () => {
       $('#ricetta-categoria').value = r.title;
       $('#ricetta-ingredienti').value = r.ingredients.join('\n');
       const porzioni = [r.servings, r.serving_unit].filter(Boolean).join(' ');
-      $('#ricetta-info').textContent = `${porzioni ? `${porzioni} · ` : ''}${r.ingredients.length} ingredienti`;
+      $('#ricetta-info').textContent = `${porzioni ? `${porzioni} · ` : ''}${t('{0} ingredienti', r.ingredients.length)}`;
     }
   } catch (err) {
     handleError(err);
@@ -2542,7 +2544,7 @@ $('#ricetta-leggi').addEventListener('click', async () => {
 function bodyImport() {
   if (!$('#prodotto-dettagli').hidden) {
     const nome = $('#prodotto-nome').value.trim();
-    if (!nome) return toast('Inserisci un nome');
+    if (!nome) return toast(t('Inserisci un nome'));
     const body = applicaCategoria({}, nome, $('#prodotto-categoria').value);
     const gtin = $('#prodotto-gtin').value.trim();
     if (gtin) body.gtin = gtin;
@@ -2552,8 +2554,8 @@ function bodyImport() {
   }
   const categoria = $('#ricetta-categoria').value.trim();
   const items = $('#ricetta-ingredienti').value.split('\n').map((r) => r.trim()).filter(Boolean);
-  if (!categoria || categoria.includes('&')) return toast('Nome categoria non valido');
-  if (!items.length) return toast('Inserisci almeno un ingrediente');
+  if (!categoria || categoria.includes('&')) return toast(t('Nome categoria non valido'));
+  if (!items.length) return toast(t('Inserisci almeno un ingrediente'));
   return { items, categoria_effimera: categoria, split_items: false };
 }
 
@@ -2572,9 +2574,9 @@ $('#ricetta-form').addEventListener('submit', async (e) => {
     });
     if (dati.items) {
       const doppi = dati.items.length - r.item_ids.length;
-      toast(`Importati ${r.item_ids.length} ingredienti${doppi ? ` (${doppi} già presenti)` : ''}`);
+      toast(`${t('Importati {0} ingredienti', r.item_ids.length)}${doppi ? ` ${t('({0} già presenti)', doppi)}` : ''}`);
     } else {
-      toast(r.esistenti?.length ? 'Già in lista: completato' : dati.foto_url && !r.foto ? 'Aggiunto, ma la foto non è stata salvata' : 'Prodotto aggiunto');
+      toast(r.esistenti?.length ? t('Già in lista: completato') : dati.foto_url && !r.foto ? t('Aggiunto, ma la foto non è stata salvata') : t('Prodotto aggiunto'));
     }
     await refreshLista();
   } catch (err) {
@@ -2610,14 +2612,14 @@ $('#promemoria-form').addEventListener('submit', async (e) => {
     preavviso: Number($('#promemoria-preavviso').value) || 0,
     preavviso_unita: $('#promemoria-unita').value
   };
-  if (!body.titolo) return toast('Inserisci un titolo');
+  if (!body.titolo) return toast(t('Inserisci un titolo'));
 
   const btn = e.submitter;
   btn.disabled = true;
   try {
     await api('/promemoria', { method: 'POST', body });
     $('#dlg-promemoria').close();
-    toast('📅 Promemoria inviato');
+    toast(t('📅 Promemoria inviato'));
   } catch (err) {
     handleError(err);
   } finally {
@@ -2627,11 +2629,11 @@ $('#promemoria-form').addEventListener('submit', async (e) => {
 
 async function scopetta() {
   const daPulire = state.items.filter((i) => i.comprato || i.deleted).length;
-  if (!daPulire) return toast('Nessun articolo comprato o cancellato');
+  if (!daPulire) return toast(t('Nessun articolo comprato o cancellato'));
   const ovunque = Boolean(state.sel.vista);
   const domanda = ovunque
-    ? 'Superscopetta: rimuovere da tutti i gruppi gli articoli comprati o già cancellati?'
-    : `Togliere dalla lista ${daPulire} articoli comprati o cancellati?`;
+    ? t('Superscopetta: rimuovere da tutti i gruppi gli articoli comprati o già cancellati?')
+    : t('Togliere dalla lista {0} articoli comprati o cancellati?', daPulire);
   if (!confirm(domanda)) return;
   try {
     if (ovunque) {
@@ -2642,7 +2644,7 @@ async function scopetta() {
         query: { gruppo_id: state.sel.gruppoId, topic_id: state.sel.topicId, user_id: state.auth.userId }
       });
     }
-    toast('🧹 Fatto');
+    toast(t('🧹 Fatto'));
     await refreshLista();
   } catch (err) {
     handleError(err);
@@ -2654,7 +2656,7 @@ $('#btn-scopetta').addEventListener('click', scopetta);
 
 $('#btn-refresh').addEventListener('click', async () => {
   await refreshLista();
-  toast('Lista aggiornata');
+  toast(t('Lista aggiornata'));
 });
 
 // ---------- installazione ----------
@@ -2674,8 +2676,8 @@ function maybeShowInstallBanner() {
   if (snoozed && Date.now() - snoozed < INSTALL_SNOOZE_MS) return;
   if (!state.installPrompt && !isIos()) return;
   if (isIos()) {
-    $('#install-text').textContent = 'Da Safari: Condividi → Aggiungi alla schermata Home.';
-    $('#install-btn').textContent = 'Come fare';
+    $('#install-text').textContent = t('Da Safari: Condividi → Aggiungi alla schermata Home.');
+    $('#install-btn').textContent = t('Come fare');
   }
   $('#install-banner').hidden = false;
 }
@@ -2737,7 +2739,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- avvio ----------
 
 // Ponte dall'artifact "Basket Index": .../app/?aggiungi=ricotta,avocado precompila il campo
-// "Aggiungi…"; l'utente conferma lui (nessun invio automatico). Il parametro viene tolto dall'indirizzo.
+// t("Aggiungi…"); l'utente conferma lui (nessun invio automatico). Il parametro viene tolto dall'indirizzo.
 let daAggiungere = '';
 try {
   const q = new URLSearchParams(location.search).get('aggiungi');
