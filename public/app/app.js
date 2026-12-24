@@ -148,7 +148,7 @@ function pinConAccesso() {
 }
 
 function showLogin(invito) {
-  $('#login-nota').hidden = !pinDaLink;
+  $('#login-nota').hidden = !pinDaLink || isStandalone();
   // L'app sulla Home di iOS non vede l'accesso fatto in Safari: il codice va usato lì, non qui.
   $('#login-ios').hidden = !isIos() || isStandalone();
   if (pinDaLink) $('#login-pin').value = pinDaLink;
