@@ -27,7 +27,8 @@ module PwaLink
 
       #{base}#pin=#{pin}
 
-      • Apri il link nel browser del telefono (Chrome o Safari), premi "Collega", poi installa l'app dal menu ⋮ (o "Aggiungi a Home" su iPhone).
+      • Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
+      • iPhone: apri il link in Safari ma NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi apri l'app dalla Home, incolla il link nel riquadro e lì premi "Collega".
       • Se il link scade, chiedi di riceverne uno nuovo.
 
       Il codice da solo è #{pin}.
@@ -44,7 +45,8 @@ module PwaLink
 
       #{avviso}
 
-      • Prima volta: apri il link nel browser (Chrome o Safari), premi "Collega", poi installa l'app dal menu ⋮.
+      • Prima volta su Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
+      • Prima volta su iPhone: in Safari NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi fai come qui sotto.
       • App già installata (Android): apri il link e scegli l'app. Se è già collegata te lo dice e non devi fare altro.
       • App già installata (iPhone): copia il link, apri l'app dalla schermata Home, incollalo nel riquadro e premi "Collega".
 
