@@ -24,7 +24,7 @@ class CommandSetter
       Telegram::Bot::Types::BotCommand.new(command: "quiet", description: "Disattiva notifiche operative"),
       Telegram::Bot::Types::BotCommand.new(command: "verbose", description: "Riattiva notifiche operative"),
       Telegram::Bot::Types::BotCommand.new(command: "reportcarte", description: "Report carte condivise nei gruppi"),
-      Telegram::Bot::Types::BotCommand.new(command: "collegaapp", description: "Ottieni PIN per collegare l'app Android"),
+      Telegram::Bot::Types::BotCommand.new(command: "collegaapp", description: "Link PWA e codice per l'app Android (in privato)"),
       Telegram::Bot::Types::BotCommand.new(command: "ospite", description: "Aggiungi al gruppo una persona senza Telegram: /ospite Nome"),
       Telegram::Bot::Types::BotCommand.new(command: "pausa", description: "Metti in pausa un ospite: /pausa Nome"),
       Telegram::Bot::Types::BotCommand.new(command: "ospiti", description: "Elenco degli ospiti"),

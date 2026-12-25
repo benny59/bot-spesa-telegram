@@ -54,6 +54,33 @@ module PwaLink
     TESTO
   end
 
+  # Risposta a /collegaapp: PWA (link) e app Android (codice) con lo stesso PIN. base nil = indirizzo della PWA non configurato.
+  def messaggio_collegamento(base, pin, tailscale: true)
+    pwa = if base
+      avviso = tailscale ? "Prima accendi Tailscale: senza, la pagina non si apre." : "Si apre da qualsiasi rete, anche senza Tailscale."
+      <<~PWA
+        📲 PWA (iPhone e Android, senza store)
+        #{base}#pin=#{pin}
+        #{avviso}
+        • Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
+        • iPhone: in Safari NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi apri l'app dalla Home, incolla il link nel riquadro e premi "Collega".
+      PWA
+    else
+      "📲 PWA: indirizzo non configurato, chiedi al creatore.\n"
+    end
+    <<~TESTO
+      🔗 Collega la tua app della spesa
+
+      Il codice vale 10 minuti, una volta sola, per un solo dispositivo: scegli una delle due strade.
+
+      #{pwa}
+      🤖 App Android (APK)
+      Apri l'app e inserisci il codice: #{pin}
+
+      Per collegare un altro dispositivo rifai /collegaapp (il codice precedente si annulla).
+    TESTO
+  end
+
   # Nomi DNS del certificato HTTPS: il primo è quello Tailscale, l'eventuale secondo quello pubblico
   # (scripts/setup_https_duckdns.sh <nome> <ip_tailscale> <nome_pubblico>).
   def nomi(certificato = CERTIFICATO)

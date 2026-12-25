@@ -356,13 +356,21 @@ when "/setup_pin"
       t_id = context.config["topic_id"].to_i
       kb = StoricoManager.genera_tastiera_checklist(bot, context, g_id, t_id)
       bot.api.send_message(chat_id: context.chat_id, message_thread_id: (t_id > 0 ? t_id : nil), text: "📋 *Checklist Intelligente*", reply_markup: kb, parse_mode: "Markdown") if kb
-    when "/collegaapp"
+    when %r{^/collegaapp(?:@\w+)?$}
+      # Funziona anche in un gruppo: link della PWA e codice per l'app Android vanno sempre in privato.
       pin = PwaLink.crea_pin(u_id, msg.from.first_name)
-      bot.api.send_message(
-        chat_id: u_id,
-        text: "🔗 *Codice collegamento app*\n\n`#{pin}`\n\nInseriscilo nell'app entro 10 minuti.\n_Ogni volta che usi /collegaapp il codice precedente viene invalidato._",
-        parse_mode: "Markdown"
-      )
+      begin
+        bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio_collegamento(PwaLink.base, pin, tailscale: !PwaLink.pubblico?),
+                             link_preview_options: { is_disabled: true })
+        avviso = "📩 Ti ho scritto in privato il link della PWA e il codice per l'app Android."
+      rescue Telegram::Bot::Exceptions::ResponseError
+        DB.execute("DELETE FROM link_pins WHERE user_id = ?", [u_id])
+        avviso = "⚠️ Non riesco a scriverti in privato: apri una chat con me, premi Start e rifai /collegaapp."
+      end
+      if msg.chat.id < 0
+        topic = msg.respond_to?(:is_topic_message) && msg.is_topic_message ? msg.message_thread_id : nil
+        bot.api.send_message(chat_id: msg.chat.id, text: avviso, message_thread_id: topic, reply_to_message_id: msg.message_id)
+      end
     when %r{^/(ospite|pausa|ospiti)(?:@\w+)?(?:\s+(.+))?$}
       OspitiBot.comando(bot, context, msg, Regexp.last_match(1), Regexp.last_match(2))
     when %r{^/dispositivi(?:@\w+)?(?:\s+(\w+))?$}

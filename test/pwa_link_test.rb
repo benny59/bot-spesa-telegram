@@ -43,4 +43,13 @@ verifica("config vince", PwaLink.base(file) == "https://altro.example/app/")
 verifica("config vince anche sul pubblico", PwaLink.base(doppio) == "https://altro.example/app/" && !PwaLink.pubblico?(doppio))
 verifica("link nel messaggio", PwaLink.messaggio(PwaLink.base(file), "000123").include?("https://altro.example/app/#pin=000123\n"))
 
+# /collegaapp: PWA e app Android con lo stesso codice
+m = PwaLink.messaggio_collegamento("https://altro.example/app/", "654321")
+verifica("collegaapp: link con il PIN", m.include?("https://altro.example/app/#pin=654321\n"))
+verifica("collegaapp: codice per l'app Android", m.include?("inserisci il codice: 654321"))
+verifica("collegaapp: istruzioni Android e iPhone", m.include?("Chrome") && m.include?("Aggiungi alla schermata Home"))
+verifica("collegaapp: avviso Tailscale solo se serve", m.include?("Prima accendi Tailscale") && !PwaLink.messaggio_collegamento("https://x/app/", "1", tailscale: false).include?("Tailscale: senza"))
+senza = PwaLink.messaggio_collegamento(nil, "654321")
+verifica("collegaapp: senza indirizzo resta il codice", senza.include?("654321") && senza.include?("non configurato") && !senza.include?("#pin="))
+
 puts "OK"
