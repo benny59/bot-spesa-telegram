@@ -90,6 +90,9 @@ Il collegamento `10-daze-start` si sposta solo con `su` (contesto SELinux divers
 (id 2100000000). Poi riporta su Alexa quello che cambia da noi, **solo quando lo stato dell'articolo cambia**: comprato → voce completata; cancellato o
 passata la scopetta → voce cancellata; comprato tolto → voce riattivata. Quello che si fa a mano su Alexa non viene mai riscritto. Il gruppo SPESA ha le
 notifiche delle operazioni spente (`notifiche_operazioni = 0`, scelta del 23/12): le voci di Alexa entrano **senza messaggio** in Telegram.
+La destinazione della spesa (gruppo e topic) la sceglie il creatore dalla PWA, menu → "Alexa: lista di destinazione"; sta nella tabella `config` (chiave
+`alexa_destinazione`, quindi torna con il backup del database) e il poller la rilegge a ogni giro. Se manca, usa SPESA/Omegna (17/0). Scegliendo un gruppo il
+server aggiunge AX anche a quel gruppo.
 Stesso meccanismo per la lista Alexa chiamata **"personale"** (creata a voce: "aggiungi ... a lista personale"): le voci entrano nella lista
 personale di Marco (gruppo 0, topic 0, categoria Alexa, a suo nome, senza messaggi) con un secondo token, `~/spesa/.alexa_token_marco`.
 Parte dalla crontab (`@reboot sleep 45` e ogni 10 minuti `check_alexa.sh`, idempotente). Il log è `~/alexa_poll/poll.log`: scrive solo quando c'è

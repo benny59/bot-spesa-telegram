@@ -1696,6 +1696,54 @@ post '/ospiti/pausa' do
   end
 end
 
+# --- Alexa: dove finiscono le voci della lista della spesa di Alexa (le importa il poller sull'A51) ---
+ALEXA_DESTINAZIONE_STANDARD = { 'gruppo_id' => 17, 'topic_id' => 0 }.freeze
+
+def alexa_destinazione
+  grezzo = DB.get_first_value("SELECT value FROM config WHERE key = 'alexa_destinazione'")
+  scelta = grezzo ? JSON.parse(grezzo) : {}
+  { 'gruppo_id' => scelta['gruppo_id'] || ALEXA_DESTINAZIONE_STANDARD['gruppo_id'],
+    'topic_id' => scelta['topic_id'] || ALEXA_DESTINAZIONE_STANDARD['topic_id'] }
+rescue JSON::ParserError
+  ALEXA_DESTINAZIONE_STANDARD.dup
+end
+
+# Gruppi su cui il poller può scrivere (non quelli instradati su Altervista) con i loro topic
+def alexa_destinazioni_possibili
+  DB.execute("SELECT id, nome, chat_id FROM gruppi ORDER BY nome").reject { |g| Ponte.esterno?(g['id']) }.map do |g|
+    topics = DB.execute("SELECT topic_id, nome FROM topics WHERE chat_id = ? ORDER BY nome", [g['chat_id']])
+                .map { |t| { topic_id: t['topic_id'], nome: t['nome'].to_s } }
+    topics.unshift({ topic_id: 0, nome: 'Principale' }) unless topics.any? { |t| t[:topic_id] == 0 }
+    { id: g['id'], nome: g['nome'], topics: topics }
+  end
+end
+
+get '/alexa/destinazione' do
+  user_id = params[:user_id]&.to_i
+  halt 400, { error: 'user_id mancante' }.to_json unless user_id && user_id != 0
+  richiedi_creator!(user_id)
+  scelta = alexa_destinazione
+  { gruppo_id: scelta['gruppo_id'], topic_id: scelta['topic_id'], gruppi: alexa_destinazioni_possibili }.to_json
+end
+
+post '/alexa/destinazione' do
+  corpo = JSON.parse(request.body.read) rescue {}
+  user_id = corpo['user_id'].to_i
+  halt 400, { error: 'user_id mancante' }.to_json if user_id.zero?
+  richiedi_creator!(user_id)
+  gruppo_id = corpo['gruppo_id'].to_i
+  topic_id = corpo['topic_id'].to_i
+  gruppo = alexa_destinazioni_possibili.find { |g| g[:id] == gruppo_id }
+  halt 422, { error: 'Gruppo non valido (o su Altervista: lì il poller non scrive)' }.to_json unless gruppo
+  halt 422, { error: 'Topic non valido per questo gruppo' }.to_json unless gruppo[:topics].any? { |t| t[:topic_id] == topic_id }
+  # AX (l'autore delle voci di Alexa) deve poter scrivere nel gruppo scelto; resta anche negli altri
+  ax = Ospiti.trova('AX')
+  DB.execute("INSERT OR IGNORE INTO memberships (user_id, gruppo_id) VALUES (?, ?)", [ax, gruppo_id]) if ax
+  DB.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('alexa_destinazione', ?)", [{ gruppo_id: gruppo_id, topic_id: topic_id }.to_json])
+  { ok: true, gruppo_id: gruppo_id, topic_id: topic_id, gruppo: gruppo[:nome],
+    topic: gruppo[:topics].find { |t| t[:topic_id] == topic_id }[:nome], ax_presente: !ax.nil? }.to_json
+end
+
 # Lista richieste di accesso in sospeso
 get '/admin/pending' do
   user_id = params[:user_id]&.to_i

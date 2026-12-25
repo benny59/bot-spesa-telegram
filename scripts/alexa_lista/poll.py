@@ -32,7 +32,7 @@ DB = Path.home() / "spesa" / "spesa.db"
 CATEGORIA = "Alexa"
 # Le liste Alexa che importiamo. "sigla" finisce nello stato (le voci senza sigla sono della spesa).
 LISTE = [
-    {"sigla": "SHOP", "descrizione": "spesa -> SPESA/Omegna, autore AX",
+    {"sigla": "SHOP", "descrizione": "spesa -> gruppo e topic scelti dal creatore (di partenza SPESA/Omegna), autore AX",
      "cerca": lambda l: l.get("listType") == "SHOP",  # lista della spesa predefinita (la libreria la chiama "Shop")
      "gruppo": 17, "topic": 0, "user": 2100000000, "token": Path.home() / "spesa" / ".alexa_token_ax",
      "avviso": True, "autori": (2100000000, 238095683)},  # AX, e Marco (le prime due voci della prova)
@@ -65,6 +65,20 @@ def carica_stato():
 def salva_stato(stato):
     STATO.write_text(json.dumps(stato, ensure_ascii=False, indent=1))
     STATO.chmod(0o600)
+
+
+def destinazione_spesa():
+    """(gruppo, topic) scelti dal creatore nel menu della PWA (config 'alexa_destinazione'); se manca, quelli di cfg."""
+    try:
+        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5)
+        try:
+            riga = con.execute("SELECT value FROM config WHERE key = 'alexa_destinazione'").fetchone()
+        finally:
+            con.close()
+        scelta = json.loads(riga[0]) if riga else {}
+        return int(scelta["gruppo_id"]), int(scelta["topic_id"])
+    except Exception:  # noqa: BLE001 - nessuna scelta o database momentaneamente occupato: resta com'è
+        return None
 
 
 def inserisci(cfg, nome):
@@ -187,6 +201,9 @@ async def main():
             try:
                 elenco = (await alexa(api, "POST", "/lists/fetch")).get("listInfoList", [])
                 for cfg in LISTE:
+                    if cfg["sigla"] == "SHOP" and (dest := destinazione_spesa()) and dest != (cfg["gruppo"], cfg["topic"]):
+                        log(f"destinazione della spesa cambiata: gruppo {cfg['gruppo']} topic {cfg['topic']} -> gruppo {dest[0]} topic {dest[1]}")
+                        cfg["gruppo"], cfg["topic"] = dest
                     lista = next((l for l in elenco if cfg["cerca"](l)), None)
                     if not lista:
                         if time.time() - cfg.get("_avvisata", 0) > BATTITO:

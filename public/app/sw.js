@@ -3,7 +3,7 @@
 // la versione nuova arriva in background e si vede al lancio successivo.
 // Chiamate API: sempre rete, mai in cache (i dati offline li gestisce app.js).
 
-const CACHE = 'spesa-app-v30';
+const CACHE = 'spesa-app-v31';
 const SHELL = [
   './',
   'app.css',
@@ -13,6 +13,7 @@ const SHELL = [
   'server.js',
   'gestione.js',
   'ospiti.js',
+  'alexa.js',
   'barcode.js',
   'manifest.json',
   'icons/icon-192.png',
