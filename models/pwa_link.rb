@@ -55,17 +55,15 @@ module PwaLink
   end
 
   # Risposta a /collegaapp: link della PWA e codice per l'app Android (è lo stesso PIN). base nil = indirizzo della PWA non configurato.
-  def messaggio_collegamento(base, pin, tailscale: true)
+  def messaggio_collegamento(base, pin)
     pwa = if base
-      avviso = tailscale ? "Prima accendi Tailscale: senza, la pagina non si apre." : "Si apre da qualsiasi rete, anche senza Tailscale."
       <<~PWA
         Accedi alla lista via Browser cliccando questo link:
         #{base}#pin=#{pin}
-        #{avviso}
 
         Se lo vuoi memorizzare per usi futuri (il codice scade tra 10 minuti):
-        • Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
-        • iPhone: in Safari NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi apri l'app dalla Home, incolla il link nel riquadro e premi "Collega".
+        🤖 Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
+        🍎 iPhone: in Safari NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi apri l'app dalla Home, incolla il link nel riquadro e premi "Collega".
       PWA
     else
       "La pagina web non è configurata: chiedi al creatore.\n"

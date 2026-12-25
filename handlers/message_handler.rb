@@ -360,7 +360,7 @@ when "/setup_pin"
       # Funziona anche in un gruppo: link della PWA e codice per l'app Android vanno sempre in privato.
       pin = PwaLink.crea_pin(u_id, msg.from.first_name)
       begin
-        bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio_collegamento(PwaLink.base, pin, tailscale: !PwaLink.pubblico?),
+        bot.api.send_message(chat_id: u_id, text: PwaLink.messaggio_collegamento(PwaLink.base, pin),
                              link_preview_options: { is_disabled: true })
         avviso = "📩 Ti ho scritto in privato il link della PWA e il codice per l'app Android."
       rescue Telegram::Bot::Exceptions::ResponseError

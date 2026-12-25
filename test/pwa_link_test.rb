@@ -48,7 +48,7 @@ m = PwaLink.messaggio_collegamento("https://altro.example/app/", "654321")
 verifica("collegaapp: link con il PIN", m.include?("https://altro.example/app/#pin=654321\n"))
 verifica("collegaapp: codice per l'app Android", m.include?("inserisci il codice: 654321"))
 verifica("collegaapp: istruzioni Android e iPhone", m.include?("Chrome") && m.include?("Aggiungi alla schermata Home"))
-verifica("collegaapp: avviso Tailscale solo se serve", m.include?("Prima accendi Tailscale") && !PwaLink.messaggio_collegamento("https://x/app/", "1", tailscale: false).include?("Tailscale: senza"))
+verifica("collegaapp: niente Tailscale, icone per sistema", !m.include?("Tailscale") && m.include?("🤖 Android:") && m.include?("🍎 iPhone:"))
 senza = PwaLink.messaggio_collegamento(nil, "654321")
 verifica("collegaapp: senza indirizzo resta il codice", senza.include?("654321") && senza.include?("non è configurata") && !senza.include?("#pin="))
 
