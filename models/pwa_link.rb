@@ -54,30 +54,26 @@ module PwaLink
     TESTO
   end
 
-  # Risposta a /collegaapp: PWA (link) e app Android (codice) con lo stesso PIN. base nil = indirizzo della PWA non configurato.
+  # Risposta a /collegaapp: link della PWA e codice per l'app Android (è lo stesso PIN). base nil = indirizzo della PWA non configurato.
   def messaggio_collegamento(base, pin, tailscale: true)
     pwa = if base
       avviso = tailscale ? "Prima accendi Tailscale: senza, la pagina non si apre." : "Si apre da qualsiasi rete, anche senza Tailscale."
       <<~PWA
-        📲 PWA (iPhone e Android, senza store)
+        Accedi alla lista via Browser cliccando questo link:
         #{base}#pin=#{pin}
         #{avviso}
+
+        Se lo vuoi memorizzare per usi futuri (il codice scade tra 10 minuti):
         • Android: apri il link in Chrome, premi "Collega", poi installa l'app dal menu ⋮.
         • iPhone: in Safari NON premere "Collega": prima Condividi → "Aggiungi alla schermata Home", poi apri l'app dalla Home, incolla il link nel riquadro e premi "Collega".
       PWA
     else
-      "📲 PWA: indirizzo non configurato, chiedi al creatore.\n"
+      "La pagina web non è configurata: chiedi al creatore.\n"
     end
     <<~TESTO
-      🔗 Collega la tua app della spesa
-
-      Il codice vale 10 minuti, una volta sola, per un solo dispositivo: scegli una delle due strade.
-
       #{pwa}
-      🤖 App Android (APK)
+      🤖 Se hai l'app Android (APK)
       Apri l'app e inserisci il codice: #{pin}
-
-      Per collegare un altro dispositivo rifai /collegaapp (il codice precedente si annulla).
     TESTO
   end
 
