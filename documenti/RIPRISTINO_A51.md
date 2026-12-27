@@ -95,7 +95,7 @@ La destinazione della spesa (gruppo e topic) la sceglie il creatore dalla PWA, m
 server aggiunge AX anche a quel gruppo.
 Stesso meccanismo per la lista Alexa chiamata **"personale"** (creata a voce: "aggiungi ... a lista personale"): le voci entrano nella lista
 personale di Marco (gruppo 0, topic 0, categoria Alexa, a suo nome, senza messaggi) con un secondo token, `~/spesa/.alexa_token_marco`.
-Parte dalla crontab (`@reboot sleep 45` e ogni 10 minuti `check_alexa.sh`, idempotente). Il log è `~/alexa_poll/poll.log`: scrive solo quando c'è
+Lo avvia e lo tiene su `check_spesa.sh` (al boot e ogni 10 minuti). `sh ~/spesa/check_spesa.sh restart-alexa` copia il codice dal repository e riavvia solo il poller (lo fa anche `restart`). Il log è `~/alexa_poll/poll.log`: scrive solo quando c'è
 qualcosa di nuovo, più una riga all'ora; dopo 5 errori di fila il poller esce e il controllo di cron lo riavvia.
 
 **Cosa NON è nel backup** (`a51_config` non copia `~/alexa_poll`): l'ambiente Python (`v313`), la **sessione Amazon** (`login_it.json`), lo stato
@@ -130,7 +130,7 @@ cambiata la lista predefinita di Alexa. Nessun avviso Telegram in questi casi (n
 - Il tipo `SHOP` è la lista predefinita (la libreria la chiama "Shop"); le altre sono `TODO` e `CUSTOM`. Oltre 100 voci richiederebbero la paginazione (`nextToken`).
 - Home Assistant sul Raspberry (32 bit, fermo a 2025.10.3) non può usare l'integrazione Alexa: non c'entra col poller.
 - `~/spesa/.alexa_token_ax` e `.alexa_token_marco` stanno nella cartella del repo: è escluso da git solo localmente (`.git/info/exclude`), da rifare dopo un nuovo `git clone`.
-- Rollback dell'installazione: togliere le 2 righe di `check_alexa.sh` dalla crontab, `rm -rf ~/alexa_poll`, `pkg uninstall python3.13`, revocare il token di AX.
+- Rollback dell'installazione: fermare il poller, `rm -rf ~/alexa_poll`, `pkg uninstall python3.13`, revocare il token di AX.
 
 ## Impostazioni di Android
 Non si ripristinano da file: `a51_android_*.tar.gz` serve da riferimento per rifarle a mano. Le più importanti (stato del 19/12/2026):

@@ -30,6 +30,9 @@ HEALTH_MAX_LOG_KB="${HEALTH_MAX_LOG_KB:-256}"
 
 ACTION="${1:-}"
 
+# Poller delle liste di Alexa: gira solo dove è stato installato (vedi documenti/RIPRISTINO_A51.md)
+ALEXA_DIR="${ALEXA_DIR:-$HOME/alexa_poll}"
+
 print_pid_snapshot() {
     label="${1:-prima}"
     BOT_PID="$(cat "$PID_FILE" 2>/dev/null || echo "")"
@@ -109,6 +112,23 @@ is_api_running() {
         echo "$CMDLINE" | grep -qE "api_server\.rb|puma " || return 1
     fi
     return 0
+}
+
+ensure_alexa() {
+    [ -f "$ALEXA_DIR/check_alexa.sh" ] || return 0
+    sh "$ALEXA_DIR/check_alexa.sh" < /dev/null || echo "[check_spesa] poller Alexa non avviato (vedi $ALEXA_DIR/poll.log)"
+}
+
+# Ferma il poller e porta in $ALEXA_DIR il codice del repository: dopo un git pull basta questo per aggiornarlo
+stop_and_update_alexa() {
+    [ -d "$ALEXA_DIR" ] || return 0
+    for pid in $(list_matching_pids "v313/bin/python -u poll\.py"); do
+        kill "$pid" 2>/dev/null || true
+    done
+    for file in poll.py sync_completa.py check_alexa.sh; do
+        cp "$BOT_DIR/scripts/alexa_lista/$file" "$ALEXA_DIR/$file"
+    done
+    sleep 2
 }
 
 rotate_health_log_if_needed() {
@@ -203,10 +223,19 @@ if [ "$ACTION" = "health" ]; then
     exit 0
 fi
 
+# Solo il poller Alexa: bot e api_server non si toccano
+if [ "$ACTION" = "restart-alexa" ]; then
+    stop_and_update_alexa
+    ensure_alexa
+    echo "[check_spesa] poller Alexa: PID $(list_matching_pids "v313/bin/python -u poll\.py" | tr '\n' ' ')"
+    exit 0
+fi
+
 if [ "$ACTION" = "restart" ]; then
     echo "$(date '+%Y-%m-%d %H:%M:%S') - restart richiesto: chiusura processi esistenti..." >> "$LOG_FILE"
     print_pid_snapshot "prima"
     kill_existing_processes
+    stop_and_update_alexa
 elif [ "$ACTION" = "restart-api" ]; then
     # Usato dal rinnovo del certificato HTTPS (acme.sh --reloadcmd): il bot resta attivo
     echo "$(date '+%Y-%m-%d %H:%M:%S') - restart-api richiesto: chiusura api_server..." >> "$API_LOG_FILE"
@@ -236,6 +265,9 @@ else
         exit 1
     fi
 fi
+
+# Poller Alexa (prima del controllo API, che a server attivo esce dallo script)
+ensure_alexa
 
 # 2. Controllo API Server
 if is_api_running; then

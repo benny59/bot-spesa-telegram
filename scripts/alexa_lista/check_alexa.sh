@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Avvia il poller della lista Alexa se non sta girando. Idempotente: si chiama da @reboot e ogni 10 minuti (crontab).
+# Avvia il poller della lista Alexa se non sta girando. Idempotente: lo chiama check_spesa.sh (al boot e ogni 10 minuti).
 # Dopo 5 errori di fila il poller esce da solo e il prossimo controllo lo riavvia.
 CASA="$HOME/alexa_poll"
 LOG="$CASA/poll.log"
