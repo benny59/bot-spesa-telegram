@@ -105,7 +105,7 @@ verrebbero reimportate (doppioni): prima di riavviare il poller conviene complet
 
 **Rifarla su un telefono nuovo**, dopo aver ripristinato crontab e repository (`~/spesa`), nell'ordine:
 1. `pkg install tur-repo` se manca, poi `pkg install python3.13` (26 MB). Il Python di sistema resta il 3.12: la libreria vuole il 3.13 o superiore.
-2. `mkdir -p ~/alexa_poll && cp ~/spesa/scripts/alexa_lista/{poll.py,check_alexa.sh,installa.sh} ~/alexa_poll/ && sh ~/alexa_poll/installa.sh`
+2. `mkdir -p ~/alexa_poll && cp ~/spesa/scripts/alexa_lista/{poll.py,sync_completa.py,check_alexa.sh,installa.sh} ~/alexa_poll/ && sh ~/alexa_poll/installa.sh`
    crea l'ambiente `v313` con `aioamazondevices==18.4.1` e le dipendenze in Python puro. Due stampelle, entrambe volute: un sostituto di `meteorjson`
    in `site-packages` (altrimenti servirebbe Rust, 590 MB) e un finto `pyexpat` usato solo mentre gira `pip`, perché il `pyexpat` di TUR non carica con
    la libexpat del telefono (per questo `ensurepip` fallisce e il venv nasce senza pip). Non aggiornare `libexpat` da solo: è usata da `git`, `python3.12`

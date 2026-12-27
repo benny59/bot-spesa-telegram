@@ -22,3 +22,14 @@ Poi riporta su Alexa i cambiamenti fatti da noi, solo quando lo stato dell'artic
 su un computer), `crea_ax.rb` (ospite AX e token). Procedura completa di ripristino e note: `documenti/RIPRISTINO_A51.md`, sezione "Lista della spesa di Alexa".
 
 `crea_token_marco.rb`: token a nome di Marco per la lista Alexa "personale" -> sua lista personale (poll.py, voce `personale` in `LISTE`).
+
+## Sincronizzazione completa (prova)
+`sync_completa.py` porta su Alexa tutte le voci attive della lista scelta dal creatore (menu della PWA), non solo quelle nate da Alexa.
+Comprate, cancellate o spostate da noi vengono tolte da Alexa; se tornano attive vengono rimesse. Da Alexa a noi: voce tolta
+(assente in due letture) -> articolo cancellato, annullabile; voce spuntata -> articolo comprato (autore AX). La lista "personale"
+resta come prima. Va copiato in `~/alexa_poll/` insieme a `poll.py`.
+
+- Accendere: `echo on > ~/alexa_poll/sync_completa` (vale dal giro dopo).
+- Rollback dei dati: `echo rollback > ~/alexa_poll/sync_completa` (toglie da Alexa le voci esportate, poi spegne).
+- Anteprima senza scrivere su Alexa: `DRY=1 COMPLETA=1 v313/bin/python -u poll.py`.
+- Test: `python3 test/alexa_sync_completa_test.py`.

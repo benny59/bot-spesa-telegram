@@ -25,11 +25,14 @@ from yarl import URL
 from aioamazondevices.api import AmazonEchoApi
 from aioamazondevices.structures import AmazonSaveDataConfig
 
+import sync_completa
+
 CASA = Path.home() / "alexa_poll"
 LOGIN = CASA / "login_it.json"
 STATO = CASA / "stato.json"
 DB = Path.home() / "spesa" / "spesa.db"
 CATEGORIA = "Alexa"
+INTERRUTTORE = CASA / "sync_completa"  # "on" = sincronizzazione completa della lista scelta; "rollback" = annulla
 # Le liste Alexa che importiamo. "sigla" finisce nello stato (le voci senza sigla sono della spesa).
 LISTE = [
     {"sigla": "SHOP", "descrizione": "spesa -> gruppo e topic scelti dal creatore (di partenza SPESA/Omegna), autore AX",
@@ -63,6 +66,8 @@ def carica_stato():
 
 
 def salva_stato(stato):
+    if DRY:
+        return
     STATO.write_text(json.dumps(stato, ensure_ascii=False, indent=1))
     STATO.chmod(0o600)
 
@@ -81,6 +86,13 @@ def destinazione_spesa():
         return None
 
 
+def modo_completa():
+    """'on', 'rollback' o '' (spenta). COMPLETA=1 la accende per una prova (tipicamente con DRY=1)."""
+    if os.environ.get("COMPLETA") == "1":
+        return "on"
+    return INTERRUTTORE.read_text().strip() if INTERRUTTORE.exists() else ""
+
+
 def inserisci(cfg, nome):
     dati = {"gruppo_id": cfg["gruppo"], "topic_id": cfg["topic"], "user_id": cfg["user"],
             "nome": f"{nome} & {CATEGORIA}", "split_items": False}
@@ -93,6 +105,24 @@ def inserisci(cfg, nome):
             return r.status, r.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
+
+
+def modifica(cfg, azione, id_articolo):
+    """Riporta da noi quello che è stato fatto su Alexa: "cancella" (annullabile) o "comprato"."""
+    intestazioni = {"Authorization": f"Bearer {cfg['token'].read_text().strip()}", "Content-Type": "application/json"}
+    if azione == "cancella":
+        req = urllib.request.Request(f"{API}/{id_articolo}?gruppo_id={cfg['gruppo']}&user_id={cfg['user']}",
+                                     method="DELETE", headers=intestazioni)
+    else:
+        dati = {"gruppo_id": cfg["gruppo"], "user_id": cfg["user"], "comprato": True}
+        req = urllib.request.Request(f"{API}/{id_articolo}/toggle", data=json.dumps(dati).encode(),
+                                     method="PATCH", headers=intestazioni)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status == 200
+    except urllib.error.HTTPError as e:
+        log(f"  {azione} articolo {id_articolo} non riuscito: [{e.code}] {e.read().decode()[:120]}")
+        return False
 
 
 def stato_nostro(id_articolo):
@@ -200,8 +230,10 @@ async def main():
         while not MAX_MIN or time.time() - inizio < MAX_MIN * 60:
             try:
                 elenco = (await alexa(api, "POST", "/lists/fetch")).get("listInfoList", [])
+                modo = modo_completa()
                 for cfg in LISTE:
-                    if cfg["sigla"] == "SHOP" and (dest := destinazione_spesa()) and dest != (cfg["gruppo"], cfg["topic"]):
+                    dest = destinazione_spesa() if cfg["sigla"] == "SHOP" else None
+                    if dest and dest != (cfg["gruppo"], cfg["topic"]):
                         log(f"destinazione della spesa cambiata: gruppo {cfg['gruppo']} topic {cfg['topic']} -> gruppo {dest[0]} topic {dest[1]}")
                         cfg["gruppo"], cfg["topic"] = dest
                     lista = next((l for l in elenco if cfg["cerca"](l)), None)
@@ -215,6 +247,10 @@ async def main():
                         continue
                     risposta = await alexa(api, "POST", f"/lists/{lista['listId']}/items/fetch?limit=100")
                     tutte = risposta.get("itemInfoList", [])
+                    # completa solo per la lista scelta dal creatore, e solo se la scelta si è letta in questo giro
+                    completa = modo == "on" and dest is not None
+                    if completa:
+                        sync_completa.aggancia(DB, cfg, tutte, stato, log, DRY)
                     voci = [v for v in tutte if v.get("itemStatus") == "ACTIVE"]
                     nuove = [v for v in voci if v["itemId"] not in stato]
                     if nuove or time.time() - cfg.get("_battito", 0) > BATTITO:
@@ -234,7 +270,17 @@ async def main():
                             stato[v["itemId"]] = {"nostro": ids[0], "nome": nome, "sync": "ACTIVE", "lista": cfg["sigla"],
                                                   "quando": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}
                             salva_stato(stato)
-                    await sincronizza(api, cfg, lista["listId"], tutte, stato)
+                    chiama = lambda metodo, percorso, corpo=None: alexa(api, metodo, percorso, corpo)
+                    if completa:
+                        noi = lambda azione, id_articolo: modifica(cfg, azione, id_articolo)
+                        await sync_completa.sincronizza(chiama, noi, DB, cfg, lista["listId"], risposta, stato,
+                                                        salva_stato, log, DRY)
+                    elif modo == "rollback" and cfg["sigla"] == "SHOP" and not DRY:
+                        await sync_completa.annulla(chiama, cfg, lista["listId"], risposta, stato, salva_stato, log)
+                        INTERRUTTORE.unlink()
+                        log("rollback completato: sincronizzazione completa spenta")
+                    else:
+                        await sincronizza(api, cfg, lista["listId"], tutte, stato)
                 salva_sessione(api, ultimo)
                 errori = 0
             except Exception as e:  # noqa: BLE001
