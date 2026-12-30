@@ -210,6 +210,8 @@ class MainActivity : AppCompatActivity() {
             singleContextList = { vistaAttuale.isEmpty() },
             onLongPress = { item, anchor -> mostraMenuContestuale(item, anchor) },
             tapCheckoutEnabled = { checkoutTapAbilitato() },
+            userId = { userId },
+            onAutore = ::cambiaAutore,
             onSectionLongPress = { item, anchor, label ->
                 if (vistaAttuale.isEmpty()) mostraMenuSezione(item, anchor, label)
                 else mostraMenuTopic(item, anchor)
@@ -2333,6 +2335,21 @@ class MainActivity : AppCompatActivity() {
             }
             result.onSuccess { giaPreso ->
                 ultimaSpunta = SystemClock.elapsedRealtime()
+                if (giaPreso != null) {
+                    Toast.makeText(this@MainActivity, getString(R.string.gia_preso_da, giaPreso), Toast.LENGTH_LONG).show()
+                }
+                aggiornaLista()
+            }
+                  .onFailure { Toast.makeText(this@MainActivity, getString(R.string.errore_toggle), Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun cambiaAutore(item: SpesaItem, prendi: Boolean) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ApiClient.cambiaAutore(item.gruppoId, item.id, userId, prendi) }
+            }
+            result.onSuccess { giaPreso ->
                 if (giaPreso != null) {
                     Toast.makeText(this@MainActivity, getString(R.string.gia_preso_da, giaPreso), Toast.LENGTH_LONG).show()
                 }

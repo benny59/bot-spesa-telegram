@@ -24,7 +24,10 @@ data class SpesaItem(
     val categoriaEffimera: Boolean = false,
     val deleted: Boolean = false,
     val disponibile: Boolean = true,
-    val oggi: Boolean = false
+    val oggi: Boolean = false,
+    val creatoDa: Int = 0,
+    // voce di Alexa: "libero" (di AX), "preso" (intestata a una persona), "" (non riguarda AX)
+    val ax: String = ""
 ) {
     val isBought: Boolean get() = comprato.isNotEmpty()
     val isDeleted: Boolean get() = deleted

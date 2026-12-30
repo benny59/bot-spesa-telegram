@@ -296,7 +296,9 @@ object ApiClient {
                 categoriaEffimera = categoriaEffimera,
                 deleted      = deleted,
                 disponibile  = disponibile,
-                oggi         = oggi
+                oggi         = oggi,
+                creatoDa     = (item["creato_da"] as? Double)?.toInt() ?: 0,
+                ax           = item["ax"] as? String ?: ""
             )
         }
     }
@@ -651,6 +653,21 @@ object ApiClient {
         val body = http.newCall(req).execute().use { it.body!!.string() }
         val map: Map<String, Any> = gson.fromJson(body, object : TypeToken<Map<String, Any>>() {}.type)
         return map["gia_preso"] as? String
+    }
+
+    /** Voce di Alexa: prendi = intestala a me, altrimenti restituiscila ad AX. Ritorna le iniziali di chi l'aveva già presa. */
+    fun cambiaAutore(gruppoId: Int, itemId: Int, userId: Int, prendi: Boolean): String? {
+        val payload = gson.toJson(mapOf("gruppo_id" to gruppoId, "user_id" to userId, "prendi" to prendi))
+        val req = Request.Builder()
+            .url("$baseUrl/lista/$itemId/autore")
+            .patch(payload.toRequestBody(JSON_TYPE))
+            .auth()
+            .build()
+        return http.newCall(req).execute().use { risposta ->
+            check(risposta.isSuccessful) { "HTTP ${risposta.code}" }
+            val map: Map<String, Any> = gson.fromJson(risposta.body!!.string(), object : TypeToken<Map<String, Any>>() {}.type)
+            map["gia_preso"] as? String
+        }
     }
 
     fun deleteItem(gruppoId: Int, itemId: Int, userId: Int): Boolean {

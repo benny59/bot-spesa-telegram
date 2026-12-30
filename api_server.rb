@@ -653,6 +653,7 @@ get '/lista' do
     {}
   end
 
+  ax_user = Ospiti.trova('AX')
   items.map do |i|
     parsed = DataManager.parse_nome_categoria(i['nome'].to_s, i['categoria_id'], i['categoria_id'], i['gruppo_id'], i['topic_id'])
     nome_ritornato = parsed[:nome].to_s.strip
@@ -674,6 +675,7 @@ get '/lista' do
       buyer_initials: i['buyer_initials'].to_s,
       creato_da:     i['creato_da'],
       user_initials: i['user_initials'].to_s,
+      ax:            Lista.stato_ax(i, ax_user),
       creato_il:     i['creato_il'],
       deleted:       i['deleted'].to_i == 1,
       disponibile:   i['disponibile'].to_i != 0,
@@ -1041,6 +1043,20 @@ patch '/lista/:id/toggle' do
   result = Lista.toggle_comprato(gruppo_id, item_id, user_id, voluto)
   halt 404, { error: 'item non trovato' }.to_json if result.nil?
   { comprato: result.to_s, gia_preso: altro }.compact.to_json
+end
+
+# Voci di Alexa: tap sulle iniziali AX per intestarsele, secondo tap per restituirle.
+patch '/lista/:id/autore' do
+  body    = json_body
+  user_id = body['user_id']&.to_i || 0
+  item    = item_accessibile!(params[:id].to_i, user_id)
+  halt 400, { error: 'prendi mancante' }.to_json unless [true, false].include?(body['prendi'])
+
+  autore = Lista.cambia_autore_ax(item['id'], user_id, body['prendi'], Ospiti.trova('AX'))
+  halt 422, { error: 'non è una voce di Alexa' }.to_json if autore.nil?
+
+  gia_preso = Lista.iniziali_acquirente(autore) if body['prendi'] && autore != user_id
+  { ok: true, creato_da: autore, gia_preso: gia_preso }.compact.to_json
 end
 
 # Sposta articoli in un'unica lista (gruppo:topic). Valida tutto prima di muovere, poi sposta in transazione.
@@ -1827,6 +1843,7 @@ def serializza_item(i, nome_gruppo: '')
     buyer_initials: i['buyer_initials'].to_s,
     creato_da:     i['creato_da'],
     user_initials: i['user_initials'].to_s,
+    ax:            Lista.stato_ax(i, Ospiti.trova('AX')),
     creato_il:     i['creato_il'],
     deleted:       i['deleted'].to_i == 1,
     disponibile:   i['disponibile'].to_i != 0,

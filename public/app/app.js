@@ -489,8 +489,10 @@ function renderItem(item) {
   const cls = itemClass(item);
   const mark = { deleted: '↺', unavailable: '✕', bought: '✓' }[cls] || '🗑️';
   const sameUser = item.user_initials === item.buyer_initials;
-  const showCreator = cls !== 'bought' || !sameUser;
-  const creator = showCreator ? `<span class="initials">${esc(item.user_initials || '?')}</span>` : '';
+  // voce di Alexa: il tap sulle iniziali la intesta a chi tocca, un secondo tap la restituisce ad AX
+  const autoreAx = item.ax === 'libero' ? 'prendi' : (item.ax === 'preso' && item.creato_da === state.auth?.userId ? 'rendi' : '');
+  const showCreator = cls !== 'bought' || !sameUser || autoreAx === 'rendi';
+  const creator = showCreator ? `<span class="initials"${autoreAx ? ` data-autore="${autoreAx}"` : ''}>${esc(item.user_initials || '?')}</span>` : '';
   const buyer = cls === 'bought'
     ? `<span class="initials buyer">${esc(item.buyer_initials || item.comprato)}</span>`
     : '';
@@ -600,6 +602,15 @@ function tapItem(item) {
   return runOnItem(item, async () => {
     const esito = await api(`/lista/${item.id}/toggle`, {
       method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: user, comprato }
+    });
+    if (esito.gia_preso) toast(t('Già preso da {0}', esito.gia_preso));
+  });
+}
+
+function cambiaAutore(item, prendi) {
+  return runOnItem(item, async () => {
+    const esito = await api(`/lista/${item.id}/autore`, {
+      method: 'PATCH', body: { gruppo_id: item.gruppo_id, user_id: state.auth.userId, prendi }
     });
     if (esito.gia_preso) toast(t('Già preso da {0}', esito.gia_preso));
   });
@@ -732,6 +743,8 @@ $('#lista').addEventListener('click', (e) => {
   const item = findItem(Number(li.dataset.id));
   if (!item || state.pending.has(item.id)) return;
   if (state.selezione) return toggleSelezione(item.id);
+  const autore = e.target.closest('[data-autore]');
+  if (autore) return cambiaAutore(item, autore.dataset.autore === 'prendi');
   if (btn.dataset.action === 'tap' && e.target.closest('.mark-del')) {
     // icona cestino/ripristino: toggle cancellazione
     runOnItem(item, () => item.deleted

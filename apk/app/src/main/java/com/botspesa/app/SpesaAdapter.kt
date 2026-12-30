@@ -25,7 +25,9 @@ class SpesaAdapter(
     private val singleContextList: () -> Boolean,
     private val onLongPress: (SpesaItem, android.view.View) -> Unit = { _, _ -> },
     private val tapCheckoutEnabled: () -> Boolean = { true },
-    private val onSectionLongPress: (SpesaItem, android.view.View, String) -> Unit = { _, _, _ -> }
+    private val onSectionLongPress: (SpesaItem, android.view.View, String) -> Unit = { _, _, _ -> },
+    private val userId: () -> Int = { 0 },
+    private val onAutore: (SpesaItem, Boolean) -> Unit = { _, _ -> }
 ) : RecyclerView.Adapter<SpesaAdapter.ViewHolder>() {
 
     inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -144,7 +146,8 @@ class SpesaAdapter(
                 holder.tvNome.alpha = 0.45f
                 holder.tvComprato.text = "\u2713"
                 val sameUser = item.userInitials == item.buyerInitials
-                if (sameUser) {
+                // la voce di Alexa che ho preso resta visibile, per poterla restituire
+                if (sameUser && !(item.ax == "preso" && item.creatoDa == userId())) {
                     holder.tvInitials.visibility = View.GONE
                 } else {
                     holder.tvInitials.visibility = View.VISIBLE
@@ -166,6 +169,19 @@ class SpesaAdapter(
                 holder.tvInitials.setBackgroundResource(R.drawable.circle_initials)
                 holder.tvInitialsBuyer.visibility = View.GONE
             }
+        }
+
+        // voce di Alexa: il tap sulle sole iniziali la intesta a chi tocca, un secondo tap la restituisce ad AX
+        val prendi = item.ax == "libero"
+        if (prendi || (item.ax == "preso" && item.creatoDa == userId())) {
+            holder.tvInitials.setOnClickListener { onAutore(item, prendi) }
+            holder.tvInitials.setOnLongClickListener { holder.itemCard.performLongClick() }
+        } else {
+            // le righe sono riciclate: senza azione il tocco deve tornare alla card
+            holder.tvInitials.setOnClickListener(null)
+            holder.tvInitials.setOnLongClickListener(null)
+            holder.tvInitials.isClickable = false
+            holder.tvInitials.isLongClickable = false
         }
 
         holder.ivLink.visibility = if (item.linkUrl.isNotBlank() && !item.linkNegozio) View.VISIBLE else View.GONE

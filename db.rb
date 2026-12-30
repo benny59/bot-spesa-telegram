@@ -115,6 +115,10 @@ SQL
   unless columns.include?("gtin")
     db.execute("ALTER TABLE items ADD COLUMN gtin TEXT")
   end
+  # Voce di Alexa presa in carico da una persona: qui resta l'id di AX, per potergliela restituire
+  unless columns.include?("ax_id")
+    db.execute("ALTER TABLE items ADD COLUMN ax_id INTEGER")
+  end
 
   db.execute <<-SQL
     CREATE TABLE IF NOT EXISTS prodotti (

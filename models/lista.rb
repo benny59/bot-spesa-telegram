@@ -73,6 +73,29 @@ class Lista
     end
   end
 
+  # Voci di Alexa (autore AX): "libero" = ancora di AX, "preso" = una persona se l'è intestata, nil = non riguarda AX.
+  # Solo nei gruppi: nella lista personale cambiare autore farebbe sparire l'articolo.
+  def self.stato_ax(item, ax_user)
+    return nil if item["gruppo_id"].to_i.zero?
+    return "preso" unless item["ax_id"].nil?
+
+    "libero" if ax_user && item["creato_da"].to_i == ax_user.to_i
+  end
+
+  # prendi: true = l'articolo di AX diventa di user_id; false = torna ad AX (solo chi l'aveva preso).
+  # Ritorna l'id dell'autore dopo l'operazione, nil se l'articolo non è di quelli di Alexa.
+  def self.cambia_autore_ax(item_id, user_id, prendi, ax_user)
+    if prendi && ax_user
+      DB.execute("UPDATE items SET ax_id = creato_da, creato_da = ? WHERE id = ? AND gruppo_id != 0 AND ax_id IS NULL AND creato_da = ?",
+                 [user_id, item_id, ax_user])
+    elsif !prendi
+      DB.execute("UPDATE items SET creato_da = ax_id, ax_id = NULL WHERE id = ? AND gruppo_id != 0 AND ax_id IS NOT NULL AND creato_da = ?",
+                 [item_id, user_id])
+    end
+    item = trova(item_id)
+    item["creato_da"].to_i if stato_ax(item, ax_user)
+  end
+
   def self.cancella(gruppo_id, item_id, user_id)
     # Soft delete: l'item resta nel DB per undo ma viene nascosto dalla lista attiva.
     DB.execute("UPDATE items SET deleted = 1 WHERE id = ? AND gruppo_id = ?", [item_id, gruppo_id])
