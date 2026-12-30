@@ -134,7 +134,8 @@
         const chiave = `${c.nome.trim().toLowerCase()}|${c.codice}`;
         const [vero] = dec(c.id);  // l'id arriva già con lo scarto della sua fonte
         if (!viste.has(chiave)) {
-          const voce = { ...c, gemelle: [[k, vero]], gruppiLight: c.gruppi };
+          const voce = { ...c, gemelle: [[k, vero]], gruppiDi: { [k]: c.gruppi }, gruppi: undefined };
+          if (fonti[k].tipo === 'light') voce.gruppiLight = c.gruppi;
           viste.set(chiave, voce);
           fuori.push(voce);
         } else {
@@ -142,7 +143,8 @@
           voce.gemelle.push([k, vero]);
           voce.matrice = voce.matrice || c.matrice;
           if (c.mia && !voce.mia) Object.assign(voce, { mia: true, id: c.id });  // quella mia comanda
-          voce.gruppiLight = voce.gruppiLight || c.gruppi;
+          voce.gruppiDi[k] = [...(voce.gruppiDi[k] || []), ...(c.gruppi || [])];
+          if (fonti[k].tipo === 'light') voce.gruppiLight = voce.gruppiLight || c.gruppi;
           voce.condivisa = voce.condivisa || c.condivisa;
         }
       }

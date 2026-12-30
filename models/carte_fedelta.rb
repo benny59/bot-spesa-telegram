@@ -384,7 +384,7 @@ class CarteFedelta
 
     bot.api.send_message(
       chat_id: chat_id,
-      text: "<b>#{titolo}</b>\n🟢 mia+condivisa  🟡 mia+non condivisa  🔵 altrui condivisa\nSeleziona una carta:",
+      text: "<b>#{titolo}</b>\n🟡 mia  🟢 mia, a disposizione del gruppo  🔵 di altri\nSeleziona una carta:",
       reply_markup: Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: grid),
       parse_mode: "HTML",
       message_thread_id: thread_id,
@@ -401,7 +401,7 @@ class CarteFedelta
 
   # Logica per il tastone "LE MIE CARTE"
   def self.mostra_personali(bot, user_id)
-    carte = DataManager.prendi_tutte_le_carte_accessibili(user_id)
+    carte = DataManager.carte_visibili(user_id)
     mostra_griglia(bot, user_id, user_id, 0, carte, "🎟️ Le tue Carte (Personali + Gruppi)")
   end
 

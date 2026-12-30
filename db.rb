@@ -2320,63 +2320,47 @@ end
     )
   end
 
-  # 1. VISIONE UTILIZZO (Portafoglio di Gruppo)
-  # Da usare quando sei "dentro" una lista della spesa di un gruppo.
-  # Se user_id e' presente, include sempre le carte personali dell'utente.
-  def self.carte_disponibili_nel_gruppo(g_id, user_id = nil)
-    group_id = g_id.to_i
+  # 1. QUALI CARTE SI VEDONO: unica regola per Telegram, PWA e app Android.
+  #    Dentro un gruppo: le mie (🟡, 🟢 se messe a disposizione di quel gruppo) e quelle che altri
+  #    hanno messo a disposizione di quel gruppo (🔵).
+  #    Senza gruppo (g_id 0): le mie (🟡) e quelle altrui condivise in uno qualsiasi dei miei gruppi (🔵).
+  #    Senza utente (chat di gruppo, dove la vedono tutti): solo quelle condivise nel gruppo.
+  #    "gruppi" elenca dove sta la carta (per le altrui, solo fra i gruppi dell'utente).
+  def self.carte_visibili(user_id, g_id = 0)
     owner_id = user_id.to_i
+    group_id = g_id.to_i
 
-    if owner_id <= 0
-      query = <<-SQL
-      SELECT c.id, c.nome, c.user_id,
-             0 AS is_mia,
-             1 AS is_condivisa,
-             u.initials AS proprietario_init,
-             c.nome AS nome_display
+    miei_gruppi = DB.execute("SELECT gruppo_id FROM memberships WHERE user_id = ?", [owner_id]).map { |r| r["gruppo_id"] }
+    collegamenti = DB.execute("SELECT carta_id, gruppo_id FROM gruppo_carte_collegamenti")
+                     .group_by { |r| r["carta_id"] }
+                     .transform_values { |righe| righe.map { |r| r["gruppo_id"] }.uniq }
+
+    carte = DB.execute(<<-SQL)
+      SELECT c.id, c.nome, c.codice, c.formato, c.user_id, u.initials
       FROM carte_fedelta c
-      JOIN gruppo_carte_collegamenti l ON c.id = l.carta_id
       LEFT JOIN user_names u ON c.user_id = u.user_id
-      WHERE l.gruppo_id = ?
       ORDER BY LOWER(c.nome) ASC
     SQL
-      return DB.execute(query, [group_id])
-    end
 
-    if group_id == 0
-      query = <<-SQL
-      SELECT c.id, c.nome, c.user_id,
-             1 AS is_mia,
-             CASE WHEN EXISTS (
-               SELECT 1 FROM gruppo_carte_collegamenti l WHERE l.carta_id = c.id
-             ) THEN 1 ELSE 0 END AS is_condivisa,
-             NULL AS proprietario_init,
-             c.nome AS nome_display
-      FROM carte_fedelta c
-      WHERE c.user_id = ?
-      ORDER BY LOWER(c.nome) ASC
-    SQL
-      return DB.execute(query, [owner_id])
-    end
+    carte.filter_map do |c|
+      mia = owner_id > 0 && c["user_id"] == owner_id
+      gruppi = collegamenti.fetch(c["id"], [])
+      gruppi &= (miei_gruppi | [group_id]) unless mia
+      nel_gruppo = group_id != 0 && gruppi.include?(group_id)
+      visibile = if owner_id <= 0 then nel_gruppo
+                 elsif group_id == 0 then mia || gruppi.any?
+                 else mia || nel_gruppo
+                 end
+      next unless visibile
 
-    query = <<-SQL
-    SELECT c.id, c.nome, c.user_id,
-           CASE WHEN c.user_id = ? THEN 1 ELSE 0 END AS is_mia,
-           CASE WHEN l.carta_id IS NULL THEN 0 ELSE 1 END AS is_condivisa,
-           u.initials AS proprietario_init,
-           CASE
-             WHEN c.user_id = ? THEN c.nome
-             WHEN u.initials IS NOT NULL AND TRIM(u.initials) != '' THEN c.nome || ' (' || u.initials || ')'
-             ELSE c.nome
-           END AS nome_display
-    FROM carte_fedelta c
-    LEFT JOIN gruppo_carte_collegamenti l
-      ON c.id = l.carta_id AND l.gruppo_id = ?
-    LEFT JOIN user_names u ON c.user_id = u.user_id
-    WHERE c.user_id = ? OR l.carta_id IS NOT NULL
-    ORDER BY LOWER(c.nome) ASC
-  SQL
-    DB.execute(query, [owner_id, owner_id, group_id, owner_id])
+      iniziali = c["initials"].to_s.strip
+      c.merge(
+        "is_mia" => mia ? 1 : 0,
+        "is_condivisa" => nel_gruppo ? 1 : 0,
+        "nome_display" => mia || iniziali.empty? ? c["nome"] : "#{c["nome"]} (#{iniziali})",
+        "gruppi" => gruppi,
+      )
+    end
   end
 
   # 2. VISIONE GESTIONE (Le mie condivisioni)
@@ -2465,55 +2449,6 @@ end
     SQL
       return !!DB.get_first_value(query, [user_id, carta_id, user_id, carta_id])
     end
-  end
-
-  # In db.rb
-  def self.prendi_tutte_le_carte_accessibili(user_id)
-    puts "[DB_TRACE] 🔍 Generazione lista per U:#{user_id}"
-
-    query = <<-SQL
-    WITH carte_unite AS (
-      -- 1. Le tue carte personali (Proprietario sei TU)
-      SELECT c.id, c.nome, c.codice, c.formato, c.user_id, NULL as initials,
-             1 as is_mia,
-             CASE WHEN EXISTS (
-               SELECT 1 FROM gruppo_carte_collegamenti l2 WHERE l2.carta_id = c.id
-             ) THEN 1 ELSE 0 END as is_condivisa
-      FROM carte_fedelta c
-      WHERE c.user_id = ?
-      
-      UNION ALL
-      
-      -- 2. Carte condivise da ALTRI nei gruppi dove sei presente
-      -- (Usa DISTINCT per evitare duplicati della stessa carta da gruppi diversi)
-      SELECT DISTINCT c.id, c.nome, c.codice, c.formato, c.user_id, u.initials,
-                      0 as is_mia,
-                      1 as is_condivisa
-      FROM carte_fedelta c
-      JOIN gruppo_carte_collegamenti l ON c.id = l.carta_id
-      JOIN memberships m ON l.gruppo_id = m.gruppo_id
-      LEFT JOIN user_names u ON c.user_id = u.user_id
-      WHERE m.user_id = ? 
-        AND c.user_id != ? -- Non mostrare le tue come "condivise"
-    )
-    SELECT id, 
-           codice,
-           formato,
-           user_id,
-           MAX(is_mia) as is_mia,
-           MAX(is_condivisa) as is_condivisa,
-           CASE 
-             WHEN initials IS NOT NULL THEN nome || ' (' || initials || ')'
-             ELSE nome 
-           END as nome_display
-    FROM carte_unite
-    GROUP BY id, nome_display -- Pulizia finale
-    ORDER BY LOWER(nome_display) ASC
-  SQL
-
-    res = DB.execute(query, [user_id, user_id, user_id])
-    puts "[DB_TRACE] ✅ #{res.size} carte trovate nell'indice accessibile."
-    res
   end
 
   def self.set_topic_name(chat_id, topic_id, nome)

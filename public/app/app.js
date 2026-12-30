@@ -1397,14 +1397,20 @@ const fetchCartaBlobUrl = async (carta) => {
   return fetchBlobUrl(`/carte/${carta.id}/immagine?user_id=${state.auth.userId}`);  // il bot disegna i QR sul server
 };
 
-// Con un gruppo di Altervista aperto il verde dice «è in questo gruppo»; altrove (A51, viste trasversali)
-// il server non dice in quali gruppi sta una carta, e il verde resta «condivisa con qualche gruppo».
+// La stessa regola del server (DataManager.carte_visibili): dentro un gruppo si vedono le mie carte (🟡, 🟢 se messe a
+// disposizione di quel gruppo) e quelle altrui messe a disposizione di quel gruppo (🔵); fuori, tutte, le mie in giallo.
+const gruppoAperto = () => (!state.sel.vista && state.sel.gruppoId) || null;
+
+function cartaNelGruppo(carta) {
+  const g = gruppoAperto();
+  if (g === null) return false;
+  const indice = Math.floor(g / Fonti.SCARTO);  // gli id dei gruppi portano lo scarto del loro server
+  return (carta.gruppiDi?.[indice] || []).includes(g % Fonti.SCARTO);
+}
+
 function cartaMarker(carta) {
   if (!carta.mia) return '🔵';
-  const light = Fonti.light();
-  const gruppo = light && !state.sel.vista && state.sel.gruppoId ? Fonti.vero(state.sel.gruppoId, light.indice) : null;
-  const verde = gruppo === null ? carta.condivisa : (carta.gruppiLight || carta.gruppi || []).includes(gruppo);
-  return verde ? '🟢' : '🟡';
+  return cartaNelGruppo(carta) ? '🟢' : '🟡';
 }
 
 window.ridisegnaCarte = () => renderCarteList();  // per gestione.js: questo è un modulo, le sue funzioni non si vedono fuori
@@ -1493,7 +1499,8 @@ async function openCarteDialog() {
   $('#carte-empty').hidden = true;
   $('#dlg-carte').showModal();
   try {
-    carteDisponibili = await api('/carte/disponibili', { query: { user_id: state.auth.userId } });
+    const tutte = await api('/carte/disponibili', { query: { user_id: state.auth.userId } });
+    carteDisponibili = gruppoAperto() === null ? tutte : tutte.filter((c) => c.mia || cartaNelGruppo(c));
     $('#carte-empty').hidden = carteDisponibili.length > 0;
     renderCarteList();
   } catch (err) {

@@ -2029,30 +2029,7 @@ get '/carte' do
   user_id = params[:user_id]&.to_i
   halt 400, { error: 'gruppo_id mancante' }.to_json unless gruppo_id
 
-  rows = if user_id && user_id != 0
-    DB.execute(
-      "SELECT c.id, c.nome, c.codice, c.formato, c.user_id,
-              CASE WHEN c.user_id = ? THEN 1 ELSE 0 END AS mia,
-              CASE WHEN g.carta_id IS NULL THEN 0 ELSE 1 END AS condivisa
-       FROM carte_fedelta c
-       LEFT JOIN gruppo_carte_collegamenti g
-         ON g.carta_id = c.id AND g.gruppo_id = ?
-       WHERE c.user_id = ? OR g.carta_id IS NOT NULL
-       ORDER BY LOWER(c.nome)",
-      [user_id, gruppo_id, user_id]
-    )
-  else
-    DB.execute(
-      "SELECT c.id, c.nome, c.codice, c.formato, c.user_id,
-              0 AS mia,
-              1 AS condivisa
-       FROM carte_fedelta c
-       JOIN gruppo_carte_collegamenti g ON c.id = g.carta_id
-       WHERE g.gruppo_id = ?
-       ORDER BY LOWER(c.nome)",
-      [gruppo_id]
-    )
-  end
+  rows = DataManager.carte_visibili(user_id, gruppo_id)
 
   rows.map { |r|
     {
@@ -2060,8 +2037,8 @@ get '/carte' do
       nome: r['nome'],
       codice: r['codice'],
       formato: r['formato'].to_s,
-      mia: r['mia'].to_i == 1,
-      condivisa: r['condivisa'].to_i == 1,
+      mia: r['is_mia'] == 1,
+      condivisa: r['is_condivisa'] == 1,
       owner_id: r['user_id']
     }
   }.to_json
@@ -2073,16 +2050,11 @@ get '/carte/mie' do
   gruppo_id = params[:gruppo_id]&.to_i || 0
   halt 400, { error: 'user_id mancante' }.to_json unless user_id && user_id != 0
 
-  rows = DB.execute(
-    "SELECT c.id, c.nome, c.codice, c.formato, c.user_id,
-       (SELECT 1 FROM gruppo_carte_collegamenti g WHERE g.carta_id = c.id AND g.gruppo_id = ?) AS condivisa
-     FROM carte_fedelta c WHERE c.user_id = ? ORDER BY LOWER(c.nome) ASC",
-    [gruppo_id, user_id]
-  )
+  rows = DataManager.carte_visibili(user_id, gruppo_id).select { |c| c['is_mia'] == 1 }
   rows.map { |r|
     { id: r['id'], nome: r['nome'], codice: r['codice'],
       formato: r['formato'].to_s,
-      condivisa: !r['condivisa'].nil?,
+      condivisa: r['is_condivisa'] == 1,
       mia: true,
       owner_id: r['user_id'] }
   }.to_json
@@ -2093,11 +2065,11 @@ get '/carte/disponibili' do
   user_id = params[:user_id]&.to_i
   halt 400, { error: 'user_id mancante' }.to_json unless user_id && user_id != 0
 
-  carte = DataManager.prendi_tutte_le_carte_accessibili(user_id)
+  carte = DataManager.carte_visibili(user_id)
   
   carte.map { |r| 
     { id: r['id'], nome: r['nome_display'], codice: r['codice']||'', 
-      formato: r['formato']||'CODE128', mia: r['is_mia'].to_i == 1, 
+      formato: r['formato']||'CODE128', mia: r['is_mia'].to_i == 1, gruppi: r['gruppi'], 
       condivisa: r['is_condivisa'].to_i == 1, owner_id: r['user_id'] }
   }.to_json
 end
@@ -2108,7 +2080,7 @@ get '/carte/pdf' do
   ids = params[:ids].to_s.split(',').map(&:to_i).uniq
   halt 400, { error: 'parametri mancanti' }.to_json if user_id == 0 || ids.empty?
 
-  accessibili = DataManager.prendi_tutte_le_carte_accessibili(user_id).to_h { |c| [c['id'], c] }
+  accessibili = DataManager.carte_visibili(user_id).to_h { |c| [c['id'], c] }
   halt 403, { error: 'accesso negato' }.to_json unless ids.all? { |id| accessibili.key?(id) }
 
   carte = ids.map do |id|

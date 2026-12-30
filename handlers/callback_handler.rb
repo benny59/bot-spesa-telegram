@@ -139,7 +139,7 @@ class CallbackHandler
       g_id = $1.to_i
       t_id = $2.to_i
 
-      # Chiamiamo il metodo che ora userà DataManager.carte_disponibili_nel_gruppo(g_id)
+      # Chiamiamo il metodo che ora userà DataManager.carte_visibili(user_id, g_id)
       # Passiamo g_id esplicito per non farlo cercare a caso nel context
       bot.api.answer_callback_query(callback_query_id: callback.id)
       CarteFedeltaGruppo.show_group_cards(bot, g_id, context.chat_id, user_id, t_id)

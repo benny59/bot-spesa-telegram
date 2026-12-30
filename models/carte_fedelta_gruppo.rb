@@ -14,10 +14,10 @@ class CarteFedeltaGruppo < CarteFedelta
 
   def self.show_group_cards(bot, gruppo_id, chat_id, user_id, topic_id = 0)
     if chat_id.to_i < 0
-      carte = DataManager.carte_disponibili_nel_gruppo(gruppo_id)
+      carte = DataManager.carte_visibili(nil, gruppo_id)
       mostra_griglia_pubblica(bot, chat_id, topic_id, carte)
     else
-      carte = DataManager.carte_disponibili_nel_gruppo(gruppo_id, user_id)
+      carte = DataManager.carte_visibili(user_id, gruppo_id)
       mostra_griglia(bot, chat_id, user_id, topic_id, carte, "👥 Carte del gruppo + tue personali")
     end
   end
@@ -118,10 +118,10 @@ class CarteFedeltaGruppo < CarteFedelta
   def self.show_group_cards(bot, gruppo_id, chat_id, user_id, topic_id = 0)
     puts "[FLOW] 👥 Trigger CARTE GRUPPO per G:#{gruppo_id}"
     if chat_id.to_i < 0
-      carte = DataManager.carte_disponibili_nel_gruppo(gruppo_id)
+      carte = DataManager.carte_visibili(nil, gruppo_id)
       mostra_griglia_pubblica(bot, chat_id, topic_id, carte)
     else
-      carte = DataManager.carte_disponibili_nel_gruppo(gruppo_id, user_id)
+      carte = DataManager.carte_visibili(user_id, gruppo_id)
       mostra_griglia(bot, chat_id, user_id, topic_id, carte, "👥 Carte del gruppo + tue personali")
     end
   end
