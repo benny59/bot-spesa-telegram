@@ -29,6 +29,23 @@ Dir.mktmpdir("carte-visibili-test") do |directory|
     atteso.call(DataManager.carte_visibili(nil, 10).map { |c| c["id"] }.sort, [2, 4], "chat di gruppo")
     atteso.call(DataManager.carte_visibili(1).find { |c| c["id"] == 5 }["gruppi"], [20], "solo i miei gruppi")
 
+    # "LE MIE CARTE" segue il gruppo attivo in privato
+    require "telegram/bot"
+    require File.expand_path("../models/carte_fedelta_gruppo", __dir__)
+    DB.execute("INSERT INTO gruppi (id, nome, chat_id) VALUES (10, 'Natale', -10), (20, 'Altro', -20)")
+    DataManager.salva_config_utente(1, { "db_id" => 10 })
+    tasti = nil
+    api = Object.new
+    api.define_singleton_method(:send_message) { |**a| tasti = a[:reply_markup].inline_keyboard.flatten.map(&:text) }
+    bot = Struct.new(:api).new(api)
+    CarteFedeltaGruppo.show_group_cards(bot, nil, 1, 1)
+    atteso.call(tasti.grep(/🟢/), ["🟢 mia-in-10"], "in privato, gruppo attivo")
+    CarteFedeltaGruppo.show_group_cards(bot, 20, 1, 1)
+    atteso.call(tasti.grep(/🟢/), ["🟢 mia-in-20"], "il gruppo del tasto vince su quello attivo")
+    DataManager.salva_config_utente(1, { "db_id" => 20 })
+    CarteFedeltaGruppo.show_group_cards(bot, nil, -10, 1)
+    atteso.call(tasti.grep(/-in-/), ["mia-in-10", "sua-in-10"], "in chat di gruppo conta la chat")
+
     puts "carte_visibili_test OK"
   end
 end

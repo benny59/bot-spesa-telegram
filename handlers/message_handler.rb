@@ -390,9 +390,9 @@ when "/setup_pin"
         CarteFedeltaGruppo.show_add_to_group_interface(bot, u_id, gruppo["id"], nil) if gruppo
       end
     when "/carte", "/cartegruppo"
-      CarteFedeltaGruppo.show_group_cards(bot, context.config["db_id"], g_chat_id, u_id, context.config["topic_id"])
+      CarteFedeltaGruppo.show_group_cards(bot, nil, g_chat_id, u_id, context.config&.fetch("topic_id", 0))
     when "💳 LE MIE CARTE"
-      CarteFedelta.mostra_personali(bot, u_id)
+      CarteFedeltaGruppo.show_group_cards(bot, nil, u_id, u_id)
     when "/lista"
       g_id = context.config["db_id"].to_i
       t_id = context.config["topic_id"].to_i

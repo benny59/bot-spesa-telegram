@@ -11,6 +11,8 @@ require_relative "barcode_scanner"
 require "fileutils"
 require "faraday"
 
+require "cgi"
+
 class CarteFedelta
   DATA_DIR = File.join(Dir.pwd, "data", "carte")
   FileUtils.mkdir_p(DATA_DIR)
@@ -397,12 +399,6 @@ class CarteFedelta
     return "🟢" if mia && condivisa
     return "🟡" if mia
     "🔵"
-  end
-
-  # Logica per il tastone "LE MIE CARTE"
-  def self.mostra_personali(bot, user_id)
-    carte = DataManager.carte_visibili(user_id)
-    mostra_griglia(bot, user_id, user_id, 0, carte, "🎟️ Le tue Carte (Personali + Gruppi)")
   end
 
   # Logica per /miecartecondivise (Il report che avevi)

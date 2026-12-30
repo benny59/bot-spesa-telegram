@@ -12,16 +12,6 @@ class CarteFedeltaGruppo < CarteFedelta
     aggiorna_schema_db_gruppo
   end
 
-  def self.show_group_cards(bot, gruppo_id, chat_id, user_id, topic_id = 0)
-    if chat_id.to_i < 0
-      carte = DataManager.carte_visibili(nil, gruppo_id)
-      mostra_griglia_pubblica(bot, chat_id, topic_id, carte)
-    else
-      carte = DataManager.carte_visibili(user_id, gruppo_id)
-      mostra_griglia(bot, chat_id, user_id, topic_id, carte, "👥 Carte del gruppo + tue personali")
-    end
-  end
-
   # Aggiungi carta condivisa al gruppo
   def self.add_group_card(bot, chat_id, gruppo_id, user_id, args)
     parts = args.split(" ", 2)
@@ -115,15 +105,20 @@ class CarteFedeltaGruppo < CarteFedelta
   end
 
   # Mostra carte del gruppo
+  # Unico ingresso per le griglie di carte: "💳 LE MIE CARTE", "💳 Carte" e /carte.
+  # Il gruppo è quello indicato (il tasto premuto); se manca, in una chat di gruppo è quello della chat,
+  # in privato quello attivo (0 = lista personale).
   def self.show_group_cards(bot, gruppo_id, chat_id, user_id, topic_id = 0)
-    puts "[FLOW] 👥 Trigger CARTE GRUPPO per G:#{gruppo_id}"
     if chat_id.to_i < 0
-      carte = DataManager.carte_visibili(nil, gruppo_id)
-      mostra_griglia_pubblica(bot, chat_id, topic_id, carte)
-    else
-      carte = DataManager.carte_visibili(user_id, gruppo_id)
-      mostra_griglia(bot, chat_id, user_id, topic_id, carte, "👥 Carte del gruppo + tue personali")
+      gruppo_id ||= DataManager.prendi_gruppo_da_chat_id(chat_id)&.fetch("id")
+      return mostra_griglia_pubblica(bot, chat_id, topic_id, DataManager.carte_visibili(nil, gruppo_id))
     end
+
+    gruppo_id ||= DataManager.carica_config_utente(user_id)&.fetch("db_id", 0)
+    nome = gruppo_id.to_i > 0 ? DB.get_first_value("SELECT nome FROM gruppi WHERE id = ?", [gruppo_id.to_i]) : nil
+    titolo = nome ? "🎟️ Le tue Carte e quelle di #{CGI.escapeHTML(nome)}" : "🎟️ Le tue Carte (Personali + Gruppi)"
+    carte = DataManager.carte_visibili(user_id, nome ? gruppo_id : 0)
+    mostra_griglia(bot, chat_id, user_id, topic_id, carte, titolo)
   end
 
   def self.mostra_griglia_pubblica(bot, chat_id, topic_id, carte)
